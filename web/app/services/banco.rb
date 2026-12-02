@@ -99,7 +99,7 @@ module Banco
     manutencao.exec("CREATE DATABASE #{manutencao.quote_ident(nome)}") unless existe
     !existe
   rescue PG::Error => e
-    raise Indisponivel, "não consegui criar o banco #{nome}: #{e.message.lines.first&.strip}"
+    raise Indisponivel, "could not create database #{nome}: #{e.message.lines.first&.strip}"
   ensure
     manutencao&.close
   end
@@ -121,11 +121,11 @@ module Banco
       params ? c.exec_params(sql, params) : c.exec(sql)
     rescue PG::ConnectionBad, PG::UnableToSend => e
       Thread.current[:kitlens_pg] = nil
-      raise Indisponivel, "Postgres fora do ar (#{e.message.lines.first&.strip})" if em_transacao? || (tentativas += 1) > 1
+      raise Indisponivel, "PostgreSQL is unavailable (#{e.message.lines.first&.strip})" if em_transacao? || (tentativas += 1) > 1
       retry
     end
   rescue PG::Error => e
-    raise Indisponivel, "Postgres: #{e.message.lines.first&.strip}"
+    raise Indisponivel, "PostgreSQL: #{e.message.lines.first&.strip}"
   end
 
   def transacao
@@ -135,9 +135,9 @@ module Banco
     c.transaction { yield }
   rescue PG::ConnectionBad, PG::UnableToSend => e
     Thread.current[:kitlens_pg] = nil # socket morto: a próxima consulta desta thread reconecta
-    raise Indisponivel, "Postgres fora do ar (#{e.message.lines.first&.strip})"
+    raise Indisponivel, "PostgreSQL is unavailable (#{e.message.lines.first&.strip})"
   rescue PG::Error => e
-    raise Indisponivel, "Postgres: #{e.message.lines.first&.strip}"
+    raise Indisponivel, "PostgreSQL: #{e.message.lines.first&.strip}"
   ensure
     Thread.current[:kitlens_pg_tx] = nil
   end
@@ -147,7 +147,7 @@ module Banco
   def conexao
     Thread.current[:kitlens_pg] ||= PG.connect(com_timeout(url))
   rescue PG::Error => e
-    raise Indisponivel, "não conectou em #{url.sub(/:[^:@]*@/, ':***@')} (#{e.message.lines.first&.strip})"
+    raise Indisponivel, "could not connect to #{url.sub(/:[^:@]*@/, ':***@')} (#{e.message.lines.first&.strip})"
   end
 
   def com_timeout(u) = u.include?("connect_timeout=") ? u : "#{u}#{u.include?('?') ? '&' : '?'}connect_timeout=#{TIMEOUT}"

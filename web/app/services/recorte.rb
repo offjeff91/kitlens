@@ -18,16 +18,16 @@ module Recorte
 
   # bytes de uma imagem -> [bytes JPEG da camisa recortada, info] ou [nil, { erro: }]
   def aplicar(bytes)
-    return [nil, { erro: "servidor de recorte fora do ar" }] unless disponivel?
+    return [nil, { erro: "background removal server is not running" }] unless disponivel?
     t0 = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     resposta = Net::HTTP.start("127.0.0.1", PORTA, read_timeout: 60) do |http|
       http.post("/recortar", bytes, "Content-Type" => "application/octet-stream")
     end
-    return [nil, { erro: "recorte falhou: #{resposta.body.to_s[0, 120]}" }] unless resposta.is_a?(Net::HTTPSuccess)
+    return [nil, { erro: "background removal failed: #{resposta.body.to_s[0, 120]}" }] unless resposta.is_a?(Net::HTTPSuccess)
     info = JSON.parse(resposta["X-Recorte"].to_s) rescue {}
     [resposta.body, info.merge("total_segundos" => (Process.clock_gettime(Process::CLOCK_MONOTONIC) - t0).round(2))]
   rescue StandardError => e
-    [nil, { erro: "recorte falhou (#{e.class.name.demodulize})" }]
+    [nil, { erro: "background removal failed (#{e.class.name.demodulize})" }]
   end
 
   # Sobe o recortar.py --servir se ainda não estiver no ar (fica vivo depois que o Rails sai, como o Ollama)

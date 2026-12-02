@@ -5,9 +5,9 @@
 # (o OCR cruzado com a tabela não errou nenhum patrocinador na medição; a VLM às vezes erra).
 module FichaRapida
   ESSENCIAIS = %w[patrocinador fabricante ano].freeze
-  CORES = { "branco" => "a mostly white football shirt", "preto" => "a mostly black football shirt", "vermelho" => "a mostly red football shirt",
-            "azul" => "a mostly blue football shirt", "amarelo" => "a mostly yellow football shirt", "verde" => "a mostly green football shirt",
-            "cinza" => "a mostly grey football shirt", "listrado" => "a striped football shirt" }.freeze
+  CORES = { "white" => "a mostly white football shirt", "black" => "a mostly black football shirt", "red" => "a mostly red football shirt",
+            "blue" => "a mostly blue football shirt", "yellow" => "a mostly yellow football shirt", "green" => "a mostly green football shirt",
+            "grey" => "a mostly grey football shirt", "striped" => "a striped football shirt" }.freeze
   TIPOS = { "home" => "a football home kit", "away" => "a football away kit", "third" => "a football third kit", "goalkeeper" => "a goalkeeper kit" }.freeze
 
   module_function
@@ -52,7 +52,7 @@ module FichaRapida
     fontes["tipo"] = "clip" if tipo
     if lacunas.empty?
       dados.merge!("confianca" => fab && [pat, fab].all? { _1[:similaridade] >= 0.85 } ? "high" : "medium",
-                   "observacao" => "Ficha rápida: OCR leu #{leitura[:textos].map { "“#{_1}”" }.join(', ')}; ano pela tabela de patrocínios.")
+                   "observacao" => "Fast sheet: OCR read #{leitura[:textos].map { "“#{_1}”" }.join(', ')}; year from the sponsor table.")
       fontes["confianca"] = "ocr"
     end
 

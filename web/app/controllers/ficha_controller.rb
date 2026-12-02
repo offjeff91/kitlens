@@ -1,7 +1,7 @@
 # Ficha da camisa (OCR + tabela, VLM local), com cache semântico.
 class FichaController < ApplicationController
   def show
-    return render(json: { erro: "Foto não encontrada." }, status: :not_found) unless Uploads.caminho(params[:id])&.exist?
+    return render(json: { erro: "Photo not found." }, status: :not_found) unless Uploads.caminho(params[:id])&.exist?
     caminho = Uploads.para_classificar(params[:id]) # a VLM e o vetor do cache olham a camisa recortada, quando há
     time = params[:time].to_s
     time = nil unless Classificador.clubes.key?(time)
@@ -52,7 +52,7 @@ class FichaController < ApplicationController
     e = CacheSemantico.guardar(caminho, vetor, versao, time: time, epoca: epoca, ficha: resultado.except(:bruto))
     render json: resultado.merge(origem: "gerada", cache_id: e["id"], procedencia: procedencia, epoca: epoca)
   rescue Banco::Indisponivel => e
-    render json: { erro: "Cache semântico (Postgres) fora do ar: #{e.message}" }, status: :service_unavailable
+    render json: { erro: "The database (PostgreSQL) is unavailable: #{e.message}" }, status: :service_unavailable
   rescue FichaVlm::Erro => e
     render json: { erro: e.message }, status: :service_unavailable
   end

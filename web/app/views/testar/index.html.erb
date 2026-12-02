@@ -1,141 +1,209 @@
-<div class="titulo-linha">
-  <div><h1>Testar uma foto</h1><p class="sub">Solte a foto de uma camisa e descubra o time e a ficha dela.</p></div>
-  <label class="alternar" title="Modo engenharia: mostra os modelos, as barras, os tempos, o recorte e tudo que acontece por baixo"><input type="checkbox" id="chk-tec"> 🔧 Engenharia</label>
-  <label class="alternar" title="Desligada (padrão): a ficha vem só do OCR, da tabela e do CLIP, em menos de 1 s, e o que não der para ler fica em branco para você preencher. Ligada: a VLM (Ollama) completa o que faltar, em 10–25 s"><input type="checkbox" id="chk-vlm"> 🧠 VLM</label>
-</div>
-
-<%= form_with url: testar_path, multipart: true, class: "card", id: "form-teste" do %>
-  <label class="drop" for="foto" id="drop">
-    <div id="drop-texto"><b>Arraste uma foto aqui</b>, cole (Ctrl/Cmd+V) ou clique para escolher <span class="suave">(jpg, png ou webp — vale arrastar uma imagem direto de um site)</span></div>
-    <img id="previa" alt="">
-    <input type="file" name="foto" id="foto" accept="image/*" hidden>
-    <input type="hidden" name="url" id="url">
-  </label>
-
-  <details class="tec" style="margin-top:14px" <%= "open" if @frases.present? %>>
-    <summary>Experimente suas próprias frases (opcional)</summary>
-    <p class="suave">O CLIP não tem uma lista fixa de times: ele compara a foto com <b>qualquer frase</b>. Escreva uma por linha (até 30), em inglês funciona melhor. Ex.: <code>a black and white striped shirt</code>, <code>a red shirt</code>, <code>a photo of a dog</code>.</p>
-    <textarea name="frases" placeholder="a photo of a Santos football shirt&#10;a plain white t-shirt&#10;a photo of a cat"><%= @frases&.join("\n") %></textarea>
-    <% if @id %><p class="suave" style="margin:6px 0 0"><button class="btn sec" type="button" id="reclassificar">Testar estas frases nesta foto</button> — o resultado aparece na seção "Suas frases", no fim da página.</p><% end %>
-  </details>
-
-  <p class="suave" id="espera" style="margin:12px 0 0; min-height:1.4em"></p>
+<% content_for :title, "Identify a shirt" %>
+<%# Both toggles exist on every state: the script below reads them unconditionally %>
+<% alternadores = capture do %>
+  <div class="alternadores">
+    <label class="alternar" title="Show what each model saw and answered: cut-out, neighbours, timings, raw output."><input type="checkbox" id="chk-tec" role="switch"> <span>Engineering</span></label>
+    <label class="alternar" title="Off (default): the sheet comes from OCR, the sponsor table and CLIP in under 1 s; what cannot be read stays blank for you to fill in. On: a local vision-language model (VLM, via Ollama) fills the gaps in 10-25 s."><input type="checkbox" id="chk-vlm" role="switch"> <span>VLM</span></label>
+  </div>
 <% end %>
+
+<% unless @id %><div class="hero-topo"><%= alternadores %></div><% end %>
+<div class="<%= @id ? "barra-teste" : "hero" %>">
+  <% unless @id %>
+    <h1>Identify a football shirt</h1>
+    <p class="sub">Drop a photo. Get the club, how close the match is, and what is printed on the shirt.</p>
+  <% end %>
+
+  <%= form_with url: testar_path, multipart: true, id: "form-teste" do %>
+    <label class="drop <%= "compacto" if @id %>" for="foto" id="drop">
+      <% if @id %>
+        <div id="drop-texto"><b>Try another photo</b>: drop, paste or click</div>
+      <% else %>
+        <div id="drop-texto"><b>Drop a photo here</b>, paste it, or click to choose a file.<span class="suave">JPG, PNG or WebP. You can also drag an image straight from a website.</span></div>
+      <% end %>
+      <img id="previa" alt="">
+      <input type="file" name="foto" id="foto" accept="image/*" class="so-leitor">
+      <input type="hidden" name="url" id="url">
+    </label>
+
+    <%# Stays inside the form: the textarea is submitted with the photo %>
+    <details class="tec frases-livres" <%= "open" if @frases.present? %>>
+      <summary>Try your own phrases (optional)</summary>
+      <p class="suave">CLIP has no fixed list of clubs: it compares the photo with <b>any phrase</b>. One per line, up to 30. Examples: <code>a black and white striped shirt</code>, <code>a red shirt</code>, <code>a photo of a dog</code>.</p>
+      <textarea name="frases" aria-label="Phrases to score, one per line" placeholder="a photo of a Santos football shirt&#10;a plain white t-shirt&#10;a photo of a cat"><%= @frases&.join("\n") %></textarea>
+      <% if @id %><p class="suave" style="margin:0"><button class="btn sec mini" type="button" id="reclassificar">Score these phrases</button> Results appear under “Your phrases” at the bottom of the page.</p><% end %>
+    </details>
+
+    <p class="suave" id="espera" role="status"></p>
+  <% end %>
+
+  <% if @id %>
+    <%= alternadores %>
+  <% else %>
+    <p class="suave honesto">It identifies, it does not authenticate. If no reference is close enough, the answer is “not recognised”. <%= link_to "How it works", aprender_path %></p>
+    <% if @referencias.to_i.positive? %>
+      <p class="contagem"><%= number_with_delimiter(@referencias) %> reference <%= @referencias == 1 ? "photo" : "photos" %> · <%= number_with_delimiter(@clubes) %> club names in the catalogue</p>
+    <% else %>
+      <p class="contagem">No reference photos yet: every photo will come back “not recognised” until you save some.</p>
+    <% end %>
+  <% end %>
+</div>
 
 <% if @id %>
   <% palpite = @palpite %>
+  <% sim = @vizinhos&.dig(:melhor_similaridade) %>
+  <% limiar = Vizinhos.limiar %>
+  <% opcoes = options_for_select((palpite ? [] : [["Choose a club", ""]]) + Classificador.clubes.map { |pasta, nome| [nome, pasta] } + [["Other club…", "__novo__"]], palpite) %>
+  <% novo_time = text_field_tag(:novo_time, nil, id: "novo-time", placeholder: "New club name, e.g. Cruzeiro", "aria-label": "New club name", style: "display:none") %>
 
-  <%# ===== Resultado limpo: a camisa, o time e a ficha ===== %>
+  <%# ===== The answer: photo, club, similarity against the threshold, sheet ===== %>
   <div class="card resultado">
     <div class="resultado-grid">
       <div class="resultado-foto">
-        <%# Por padrão só a foto enviada; com detalhes técnicos, a recortada ao lado (é ela que os modelos veem) %>
+        <%# Only the uploaded photo by default; with Engineering on, the cut-out beside it (what the models see) %>
         <div class="fotos-par">
-          <figure class="recorte"><img class="foto" src="<%= upload_path(@id) %>" alt="foto enviada"><figcaption class="tec">foto enviada</figcaption></figure>
-          <% if @recortada %><figure class="recorte tec"><img class="foto" src="<%= upload_path(@id, rec: 1) %>" alt="camisa recortada"><figcaption><b>o que os modelos veem</b></figcaption></figure><% end %>
+          <figure class="recorte"><img class="foto" src="<%= upload_path(@id) %>" alt="uploaded photo"><figcaption class="tec">Uploaded photo</figcaption></figure>
+          <% if @recortada %><figure class="recorte tec"><img class="foto" src="<%= upload_path(@id, rec: 1) %>" alt="cut-out shirt"><figcaption><b>What the models see</b></figcaption></figure><% end %>
         </div>
         <% if @recortada %>
-          <p class="suave tec" style="font-size:12.5px;margin:8px 0 0">✂️ Fundo removido e camisa recortada pelo <b><%= @recorte["modelo"] %></b> (U²-Net) em <%= @recorte["segundos"] %>s, ocupando <%= (@recorte["area"].to_f * 100).round %>% da foto. CLIP, VLM e cache olham só a camisa.</p>
+          <p class="suave tec nota-recorte">Background removed by <b><%= @recorte["modelo"] %></b> (U²-Net) in <span class="mono"><%= @recorte["segundos"] %>s</span>; the shirt covers <%= (@recorte["area"].to_f * 100).round %>% of the photo. CLIP, the VLM and the cache see only the shirt.</p>
         <% else %>
-          <p class="suave tec" style="font-size:12.5px;margin:8px 0 0">✂️ Sem recorte<%= @recorte && ": #{@recorte['erro'] || @recorte['motivo']}" %>. Os modelos veem a foto inteira, com fundo.</p>
+          <p class="suave tec nota-recorte">No cut-out<%= @recorte && ": #{@recorte['erro'] || @recorte['motivo']}" %>. The models see the whole photo, background included.</p>
         <% end %>
       </div>
+
       <div>
-        <div class="tag">Time <span class="suave" style="text-transform:none;letter-spacing:0">· clique para corrigir</span></div>
-        <div class="time-nome">
-          <%= select_tag :pasta, options_for_select((palpite ? [] : [["— escolha o time —", ""]]) + Classificador.clubes.map { |pasta, nome| [nome, pasta] } + [["➕ Outro time…", "__novo__"]], palpite), id: "sel-time", class: "edit-time" %>
-          <% if palpite %><span class="chip ok" title="semelhança com a foto mais parecida da sua coleção"><%= pct(@vizinhos[:melhor_similaridade]) %></span><% end %>
-        </div>
-        <% unless palpite %>
-          <div id="aviso-desconhecido" style="margin:2px 0 8px">
-            <p class="suave" style="margin:2px 0 6px">⚠️ <b>Não reconheci este time</b><%= @vizinhos && @vizinhos[:camisa] == false ? " (a foto não parece uma camisa de futebol: #{pct(@vizinhos[:camisa_prob])} de chance de ser)".html_safe : @vizinhos ? " (a foto mais parecida da sua coleção: #{pct(@vizinhos[:melhor_similaridade])})".html_safe : " (sem fotos de referência: Postgres fora do ar ou coleção vazia)" %>. Escolha acima, procure pelo nome ou toque num palpite do catálogo<%= " (só uma sugestão pela imagem)" %>:</p>
-            <% Array(@vizinhos&.dig(:candidatos)).first(6).each do |c| %>
-              <button type="button" class="chip cand" data-nome="<%= c[:nome] %>" style="cursor:pointer;margin:0 4px 4px 0"><%= c[:nome] %> · <%= c[:pais] %></button>
+        <% if palpite %>
+          <h1 class="so-leitor">Recognised: <%= Classificador.clubes[palpite] %></h1>
+          <div class="estado-linha">
+            <span class="estado ok">Recognised</span>
+            <label class="dica" for="sel-time">Wrong? Change the club</label>
+          </div>
+          <div class="time-nome"><%= select_tag :pasta, opcoes, id: "sel-time", class: "edit-time", "aria-label": "Club" %></div>
+          <%= novo_time %>
+          <%= medidor(sim, limiar) %>
+        <% else %>
+          <%# A deliberate "no answer": amber, same slot and size as a club name, never a guess %>
+          <div id="aviso-desconhecido">
+            <div class="estado-linha"><span class="estado atencao" aria-hidden="true">Not recognised</span></div>
+            <h1 class="time-nome">Not recognised</h1>
+            <% if @vizinhos && @vizinhos[:camisa] == false %>
+              <p class="motivo">This does not look like a football shirt (<%= pct(@vizinhos[:camisa_prob]) %> chance it is one).</p>
+            <% elsif sim %>
+              <%= medidor(sim, limiar) %>
+              <p class="motivo">The closest reference is <%= pct(sim) %> similar, below the <%= pct_limiar(limiar) %> threshold. kitlens would rather not guess.</p>
+            <% else %>
+              <p class="motivo">No reference photos to compare with: the database is unavailable or has no labelled photos yet.</p>
             <% end %>
-            <input type="text" id="busca-time" list="lista-clubes" autocomplete="off" placeholder="Procurar o time pelo nome…" style="max-width:260px;display:block;margin-top:4px">
-            <datalist id="lista-clubes"></datalist>
+
+            <div class="conhece">
+              <h2 class="tag">Know the club?</h2>
+              <div class="conhece-campos">
+                <input type="text" id="busca-time" list="lista-clubes" autocomplete="off" placeholder="Search a club by name" aria-label="Search a club by name">
+                <%= select_tag :pasta, opcoes, id: "sel-time", "aria-label": "Club" %>
+              </div>
+              <datalist id="lista-clubes"></datalist>
+              <%= novo_time %>
+              <% candidatos = Array(@vizinhos&.dig(:candidatos)).first(6) %>
+              <% if candidatos.any? %>
+                <p class="suave">Catalogue suggestions (from the image alone, often wrong)</p>
+                <% candidatos.each do |c| %>
+                  <button type="button" class="cand" data-nome="<%= c[:nome] %>"><%= c[:nome] %> · <%= c[:pais] %></button>
+                <% end %>
+              <% end %>
+            </div>
           </div>
         <% end %>
-        <%= text_field_tag :novo_time, nil, id: "novo-time", placeholder: "Nome do time novo, ex.: Cruzeiro", style: "max-width:260px; display:none; margin:4px 0 6px" %>
-        <div class="tag" style="margin-top:14px">Ficha <span class="suave" style="text-transform:none;letter-spacing:0">· edite o que estiver errado</span><span class="tec"> · <%= FichaVlm::MODELO %> via Ollama</span></div>
-        <p class="suave tec" style="margin:4px 0 8px">Outro tipo de modelo: em vez de pontuar frases, ele <b>escreve</b>. Recebe a foto e o pedido "preencha este JSON" e lê o que está impresso na camisa.</p>
-        <div id="ficha-corpo"><span class="chip cinza">⏳ lendo a camisa…</span></div>
+
+        <h2 class="tag">Kit sheet <span class="nota">· read from the photo, check before saving</span><span class="nota tec"> · <%= FichaVlm::MODELO %> via Ollama</span></h2>
+        <p class="suave tec" style="margin:4px 0 0">A different kind of model: it does not score phrases, it <b>writes</b>. It gets the photo and “fill in this JSON” and reads what is printed on the shirt.</p>
+        <div id="ficha-corpo" aria-live="polite"><span class="chip" id="ficha-espera">Reading the shirt…</span></div>
 
         <div class="acoes" id="acoes">
-          <button class="btn" type="button" id="btn-salvar">💾 Salvar na coleção</button>
-          <span class="suave" id="estado-salvar"></span>
+          <button class="btn" type="button" id="btn-salvar">Save as reference</button>
+          <span id="estado-salvar" role="status"></span>
         </div>
-        <p class="suave tec" style="margin:8px 0 0;font-size:13px">A foto vai para <code>camisas/&lt;time&gt;/&lt;ano&gt;/</code> (e a recortada para <code>camisas_recortadas/</code>) com a ficha corrigida em um .json ao lado; o cache semântico é corrigido; e o vetor da foto entra na hora na tabela de referências (pgvector). Não há retreino: o CLIP é o original, fixo; o que muda é a coleção que vota.</p>
+        <p class="suave tec nota-salvar">The photo goes to <code>camisas/&lt;club&gt;/&lt;year&gt;/</code> (and the cut-out to <code>camisas_recortadas/</code>) with the corrected sheet in a .json beside it; the semantic cache entry is corrected; and the photo's vector joins the reference table (pgvector) immediately. Nothing is retrained: CLIP stays frozen, only the set of photos that vote changes.</p>
       </div>
     </div>
   </div>
 
-  <%# ===== Engenharia (checkbox no topo) ===== %>
-  <div class="tec">
-    <h2>🔧 Engenharia</h2>
-    <p class="sub">O que cada modelo viu e respondeu, com os tempos de cada chamada.</p>
+  <%# ===== Engineering (toggle at the top) ===== %>
+  <div class="tec eng">
+    <h2>Engineering</h2>
+    <p class="sub">What each model saw and answered, with the time of every call.</p>
 
-    <div class="card modelo" id="vizinhos-tec">
-      <div class="tag">Vizinhos mais próximos entre as fotos rotuladas <%= tempo_tag(@vizinhos&.dig(:segundos)) %></div>
-      <% if @vizinhos %>
-        <p class="suave" style="margin:4px 0 8px">Em vez de uma frase por time, compara o vetor desta foto com o de cada foto sua (pgvector, índice HNSW) e vota pelas <%= Vizinhos::K %> mais parecidas. Custo igual com 4 ou 4000 times; time novo não precisa de retreino.</p>
-        <%= barras(@vizinhos[:ranking].first(6).map { { rotulo: "#{_1[:nome]} · #{_1[:vizinhos]} de #{Vizinhos::K}", score: _1[:score] } }) %>
-        <div class="tag" style="margin-top:10px">Mais parecidas</div>
-        <ul style="list-style:none;padding:0;margin:4px 0 0;display:flex;gap:10px;flex-wrap:wrap">
-          <% @vizinhos[:vizinhos].each do |v| %>
-            <li style="text-align:center;font-size:12px">
-              <img src="<%= foto_path(v[:time], v[:arquivo].delete_prefix("#{v[:time]}/")) %>" alt="" style="height:84px;border-radius:6px;display:block">
-              <%= Classificador.clubes[v[:time]] || v[:time] %><%= " · #{v[:epoca]}" if v[:epoca] %><br><b><%= pct(v[:sim]) %></b>
-            </li>
+    <div class="grid2">
+      <div class="card" id="vizinhos-tec">
+        <h3 class="tag">Nearest neighbours among the labelled photos <%= tempo_tag(@vizinhos&.dig(:segundos)) %></h3>
+        <% if @vizinhos %>
+          <p class="suave" style="margin:6px 0 8px">Instead of one phrase per club, the photo's vector is compared with the vector of every reference (pgvector, HNSW index) and the <%= Vizinhos::K %> closest vote. Same cost for 4 or 4,000 clubs; a new club needs no retraining.</p>
+          <%= barras(@vizinhos[:ranking].first(6).map { { rotulo: "#{_1[:nome]} · #{_1[:vizinhos]} of #{Vizinhos::K}", score: _1[:score] } }) %>
+          <h3 class="tag" style="margin-top:14px">Closest references</h3>
+          <%# Third-party reference photos: Engineering only, never in the default view %>
+          <ul class="miniaturas">
+            <% @vizinhos[:vizinhos].each do |v| %>
+              <li>
+                <img src="<%= foto_path(v[:time], v[:arquivo].delete_prefix("#{v[:time]}/")) %>" alt="">
+                <%= Classificador.clubes[v[:time]] || v[:time] %><%= " · #{v[:epoca]}" if v[:epoca] %><br><b><%= pct(v[:sim]) %></b>
+              </li>
+            <% end %>
+          </ul>
+          <% if @epoca_vizinhos %>
+            <h3 class="tag" style="margin-top:14px">Era among this club's photos <span class="nota">· experimental and unreliable; the sheet's year still comes from what was read</span></h3>
+            <%= barras(@epoca_vizinhos.first(4).map { { rotulo: _1[:epoca], score: _1[:score] } }) %>
           <% end %>
-        </ul>
-        <% if @epoca_vizinhos %>
-          <div class="tag" style="margin-top:10px">Época entre as fotos desse time <span class="suave" style="text-transform:none;letter-spacing:0">· experimental, acerta ~2 de 3; a época da ficha continua vindo do ano lido</span></div>
-          <%= barras(@epoca_vizinhos.first(4).map { { rotulo: _1[:epoca], score: _1[:score] } }) %>
+        <% else %>
+          <p class="suave">No references for this model version (still being indexed in the background, or the database is unavailable). No club is suggested.</p>
         <% end %>
-      <% else %>
-        <p class="suave">Sem referências desta versão do modelo (a coleção está sendo indexada em segundo plano, ou o Postgres está fora). O time fica sem palpite.</p>
-      <% end %>
-    </div>
+      </div>
 
-    <div class="card modelo vlm" id="ficha-tec">
-      <div class="tag">Ficha · como foi gerada (<%= FichaVlm::MODELO %> via Ollama)</div>
-      <div id="ficha-tec-corpo" class="suave">aguardando a ficha…</div>
+      <div class="card" id="ficha-tec">
+        <h3 class="tag">Kit sheet · how it was built <span class="nota">(<%= FichaVlm::MODELO %> via Ollama)</span></h3>
+        <div id="ficha-tec-corpo" class="suave" style="margin-top:8px">Waiting for the sheet…</div>
+      </div>
     </div>
 
     <% if @livre %>
-      <h2 id="frases">Suas frases</h2>
-      <p class="suave">Mesma foto, frases livres, pontuadas pelo CLIP original (só para experimentar; não decide o time).</p>
-      <div class="card modelo">
-        <div class="tag">CLIP original <%= tempo_tag(@livre[:tempos][:base]) %></div>
+      <h2 id="frases" style="margin-top:28px">Your phrases</h2>
+      <p class="sub">Same photo, free phrases, scored by raw CLIP. For exploring only; it does not decide the club.</p>
+      <div class="card">
+        <h3 class="tag">Raw CLIP <%= tempo_tag(@livre[:tempos][:base]) %></h3>
         <%= barras(@livre[:base].map { { rotulo: _1[:frase], score: _1[:score] } }) %>
       </div>
     <% end %>
 
-    <p class="suave">Quer entender como o time é identificado? Veja <%= link_to "Como funciona", aprender_path %>.</p>
+    <p class="suave" style="margin-top:16px">How is the club identified? See <%= link_to "How it works", aprender_path %>.</p>
   </div>
 <% end %>
 
 <script>
   const form = document.getElementById("form-teste"), input = document.getElementById("foto"), urlInput = document.getElementById("url");
   const previa = document.getElementById("previa"), drop = document.getElementById("drop"), texto = document.getElementById("drop-texto"), espera = document.getElementById("espera");
+  const escHtml = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  // Every fetch has a time limit; when it runs out the caller falls back to its manual state
+  const buscarCom = (u, opcoes = {}, ms = 30000) => {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+    return fetch(u, { ...opcoes, signal: c.signal }).finally(() => clearTimeout(t));
+  };
 
   function enviar(msg) {
-    espera.textContent = msg || (chk.checked ? "Recortando a camisa e buscando as mais parecidas…" : "Analisando a camisa…");
+    espera.classList.remove("atencao");
+    espera.textContent = msg || (chk.checked ? "Removing the background and searching the references…" : "Analysing the shirt…");
     drop.style.pointerEvents = "none";
     form.submit();
   }
   function comArquivo(f) {
     previa.src = URL.createObjectURL(f); previa.style.display = "block";
-    texto.innerHTML = `<b>${f.name || "imagem"}</b>`;
+    texto.innerHTML = `<b>${escHtml(f.name || "image")}</b>`;
     const dt = new DataTransfer(); dt.items.add(f); input.files = dt.files;
     enviar();
   }
-  // Imagem arrastada de um site: o navegador não dá o arquivo, só a URL. O servidor baixa.
+  // Image dragged from a website: the browser gives no file, only the URL. The server downloads it.
   function comUrl(u) {
-    texto.innerHTML = `<b>Baixando imagem do site…</b>`;
+    texto.innerHTML = `<b>Downloading the image…</b>`;
     urlInput.value = u;
-    enviar("Baixando a imagem e analisando a camisa…");
+    enviar("Downloading the image and analysing the shirt…");
   }
   function urlDeImagem(dt) {
     const html = dt.getData("text/html");
@@ -153,9 +221,10 @@
     if (f) return comArquivo(f);
     const u = urlDeImagem(e.dataTransfer);
     if (u) return comUrl(u);
-    espera.textContent = "Não achei uma imagem no que você soltou. Tente arrastar o arquivo ou a própria imagem do site.";
+    espera.classList.add("atencao");
+    espera.textContent = "No image found in what you dropped. Drag the file, or the image itself from the website.";
   });
-  // Soltar fora da área: não deixa o navegador abrir a imagem; se for imagem, aproveita
+  // Dropped outside the zone: do not let the browser open the image; if it is an image, use it
   ["dragover", "drop"].forEach(ev => document.addEventListener(ev, e => {
     if (drop.contains(e.target)) return;
     e.preventDefault();
@@ -166,11 +235,11 @@
     if (it) { e.preventDefault(); comArquivo(it.getAsFile()); }
   });
 
-  // Modo engenharia: escondido por padrão; a escolha fica guardada no navegador
+  // Engineering mode: hidden by default; the choice is remembered in the browser
   const chk = document.getElementById("chk-tec");
   const aplicarTec = () => { document.body.classList.toggle("tec-on", chk.checked); try { localStorage.setItem("detalhes_tecnicos", chk.checked ? "1" : "0"); } catch (e) {} };
   try { chk.checked = localStorage.getItem("detalhes_tecnicos") === "1" || location.hash === "#frases"; } catch (e) {}
-  // VLM desligada por padrão: a ficha é OCR + tabela + CLIP. Ligar recarrega a ficha, agora com a VLM completando.
+  // VLM off by default: the sheet is OCR + sponsor table + CLIP. Turning it on reloads the sheet with the VLM filling the gaps.
   const chkVlm = document.getElementById("chk-vlm");
   try { chkVlm.checked = localStorage.getItem("com_vlm") === "1"; } catch (e) {}
   chkVlm.addEventListener("change", () => { try { localStorage.setItem("com_vlm", chkVlm.checked ? "1" : "0"); } catch (e) {} if (typeof carregarFicha === "function" && document.getElementById("ficha-corpo")) carregarFicha(false); });
@@ -182,15 +251,23 @@
     const u = new URL(location.href); u.searchParams.set("frases", form.querySelector("textarea").value); u.hash = "frases"; location.href = u;
   });
 
-  // Time: o select grande no topo do resultado; "Outro time…" abre o campo do nome
+  // Club: the select (headline when recognised, a normal field otherwise); "Other club…" opens the name field
   const sel = document.getElementById("sel-time"), novo = document.getElementById("novo-time");
-  // Época: só se sabe depois da ficha (é o "ano" lido pela VLM, normalizado no servidor); começa vazia
+  // Era: only known after the sheet (the "year" read, normalised on the server); starts empty
   let palpiteEpoca = null;
   if (sel) {
     const alternar = () => { const n = sel.value === "__novo__"; novo.style.display = n ? "" : "none"; if (n) novo.focus(); };
     sel.addEventListener("change", alternar); alternar();
-    // Escolher um nome do catálogo: usa o time da coleção de mesmo nome, ou abre "Outro time…" já preenchido
-    const norm = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+    // The headline select is as wide as the chosen club, not as the longest option (CSS field-sizing where supported)
+    if (sel.classList.contains("edit-time") && !(window.CSS && CSS.supports("field-sizing", "content"))) {
+      const medir = () => {
+        const c = document.createElement("canvas").getContext("2d"); c.font = getComputedStyle(sel).font;
+        sel.style.width = Math.ceil(c.measureText(sel.options[sel.selectedIndex].text).width) + 46 + "px";
+      };
+      sel.addEventListener("change", medir); medir();
+    }
+    // Picking a catalogue name: use the existing club of the same name, or open "Other club…" already filled in
+    const norm = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
     const escolherTime = nome => {
       const o = [...sel.options].find(o => o.value && o.value !== "__novo__" && norm(o.text) === norm(nome));
       if (o) sel.value = o.value; else { sel.value = "__novo__"; novo.value = nome; }
@@ -205,146 +282,167 @@
         if (busca.value.trim().length < 2) return;
         espera = setTimeout(async () => {
           try {
-            const r = await fetch("<%= clubes_buscar_path %>?q=" + encodeURIComponent(busca.value.trim()));
+            const r = await buscarCom("<%= clubes_buscar_path %>?q=" + encodeURIComponent(busca.value.trim()), {}, 8000);
             const d = await r.json();
             lista.innerHTML = d.map(c => `<option value="${c.nome.replace(/"/g, "&quot;")}" label="${(c.pais || "").replace(/"/g, "&quot;")}">`).join("");
-          } catch (e) { /* sem busca por enquanto */ }
+          } catch (e) { /* no search for now: the select still works */ }
         }, 200);
       });
       busca.addEventListener("change", () => { if (busca.value.trim()) escolherTime(busca.value.trim()); });
     }
   }
 
-  // Ficha editável: ano, patrocinador, fabricante e tipo são campos; o resto é texto
-  const EDITAVEIS = { ano: "Ano", patrocinador: "Patrocinador", fabricante: "Fabricante", tipo: "Tipo", cor_principal: "Cor principal", cores: "Cores" }; // país é do time, não da ficha
-  const FIXOS = { confianca: "Confiança" };
-  // fontes: { campo: "ocr" | "tabela" | "clip" | "vlm" } — de onde veio cada valor (só aparece em Engenharia)
-  const NOME_FONTE = { ocr: "OCR", tabela: "tabela", clip: "CLIP", vlm: "VLM" };
+  // Editable sheet. The JSON keys stay as the API sends them; only the labels are English.
+  const EDITAVEIS = { ano: "Year", patrocinador: "Sponsor", fabricante: "Kit maker", tipo: "Kit type", cor_principal: "Main colour", cores: "Colours" }; // country belongs to the club, not to the sheet
+  const FIXOS = { confianca: "VLM confidence" };
+  const rotulo = k => (EDITAVEIS[k] || k).toLowerCase();
+  // fontes: { field: "ocr" | "tabela" | "clip" | "vlm" }, where each value came from
+  const NOME_FONTE = { ocr: "OCR", tabela: "table", clip: "CLIP", vlm: "VLM" };
+  // Sheets cached or saved before the colour names became English: translated when shown, no data migration
+  const COR_EN = { branco: "white", preto: "black", vermelho: "red", azul: "blue", amarelo: "yellow", verde: "green", cinza: "grey", listrado: "striped" };
+  const valorCampo = (f, k) => {
+    const v = Array.isArray(f[k]) ? f[k].join(", ") : String(f[k] ?? "");
+    return k === "cor_principal" || k === "cores" ? v.split(/\s*,\s*/).map(c => COR_EN[c.trim().toLowerCase()] || c).join(", ") : v;
+  };
   function montarFicha(f, esc, fontes) {
-    const dica = { ano: "1992 ou 1995-1996", patrocinador: "ex.: Parimatch", fabricante: "ex.: Reebok", tipo: "home, away, third…", cor_principal: "ex.: branco", cores: "separe por vírgula: branco, preto" };
-    const fonte = k => fontes && fontes[k] ? `<span class="tec fonte ${fontes[k]}">${NOME_FONTE[fontes[k]] || fontes[k]}</span>` : "";
+    const dica = { ano: "1992 or 1995-1996", patrocinador: "e.g. Parimatch", fabricante: "e.g. Reebok", tipo: "home, away, third…", cor_principal: "e.g. white", cores: "comma-separated: white, black" };
+    const fonte = k => fontes && fontes[k] ? `<span class="fonte ${esc(fontes[k])}" title="Where this value came from">${esc(NOME_FONTE[fontes[k]] || fontes[k])}</span>` : "";
     return `<table class="ficha editavel">` +
-      Object.entries(EDITAVEIS).map(([k, r]) => `<tr><th>${r}</th><td><input class="edit" name="${k}" value="${esc(Array.isArray(f[k]) ? f[k].join(", ") : (f[k] ?? ""))}" placeholder="${dica[k]}" list="dl-${k}">${fonte(k)}</td></tr>`).join("") +
-      Object.entries(FIXOS).map(([k, r]) => `<tr${k === "confianca" ? ' class="tec"' : ""}><th>${r}</th><td>${esc(Array.isArray(f[k]) ? f[k].join(", ") : f[k])}</td></tr>`).join("") +
+      Object.entries(EDITAVEIS).map(([k, r]) => `<tr><th scope="row"><label for="campo-${k}">${r}</label></th><td><input class="edit" id="campo-${k}" name="${k}" value="${esc(valorCampo(f, k))}" placeholder="${dica[k]}" list="dl-${k}" autocomplete="off"></td><td class="fonte-col">${fonte(k)}</td></tr>`).join("") +
+      Object.entries(FIXOS).filter(([k]) => f[k]).map(([k, r]) => `<tr class="tec"><th scope="row">${r}</th><td colspan="2">${esc(f[k] ?? "")}</td></tr>`).join("") +
       `</table><datalist id="dl-tipo"><option value="home"><option value="away"><option value="third"><option value="goalkeeper"><option value="training"></datalist>`;
   }
   const fichaEditada = () => Object.fromEntries(Object.keys(EDITAVEIS).map(k => [k, (document.querySelector(`#ficha-corpo input[name=${k}]`) || {}).value || ""]));
 
-  // Salvar na coleção sem recarregar: POST JSON; a foto entra nas referências da busca na hora
+  // Save as reference without reloading: POST JSON; the photo joins the references at once
   const estadoSalvar = document.getElementById("estado-salvar");
   async function salvar() {
     const botoes = document.querySelectorAll("#acoes button"); botoes.forEach(b => b.disabled = true);
-    estadoSalvar.textContent = "salvando…";
+    const dizer = (classe, msg) => { estadoSalvar.className = classe; estadoSalvar.textContent = msg; };
+    dizer("", "Saving…");
     try {
-      const r = await fetch("<%= referencias_path %>", {
+      const r = await buscarCom("<%= referencias_path %>", {
         method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": document.querySelector("meta[name=csrf-token]").content },
         body: JSON.stringify({ id: <%= raw @id.to_json %>, pasta: sel.value, novo_time: novo.value, ficha: fichaEditada(), cache_id: fichaCacheId })
       });
       const d = await r.json();
-      if (!r.ok) { estadoSalvar.innerHTML = `<span class="chip no">${d.erro}</span>`; botoes.forEach(b => b.disabled = false); return; }
-      estadoSalvar.innerHTML = `<span class="chip ok">salva em ${d.onde}</span>`;
-      botoes.forEach(b => b.disabled = false);
-    } catch (e) { estadoSalvar.innerHTML = `<span class="chip no">falha ao salvar</span>`; botoes.forEach(b => b.disabled = false); }
+      if (r.ok) dizer("ok", `Saved to ${d.onde}`); else dizer("erro", d.erro || "Could not save. Try again.");
+    } catch (e) { dizer("erro", "Could not save. Try again."); }
+    botoes.forEach(b => b.disabled = false);
   }
   const bs = document.getElementById("btn-salvar");
   if (bs) bs.onclick = () => salvar();
 
-  // Ficha da VLM, carregada à parte porque demora
+  // The sheet is loaded separately because the VLM is slow
   const fichaCorpo = document.getElementById("ficha-corpo");
   let fichaDados = null, fichaCacheId = null;
-  // Em duas etapas: primeiro a "rápida" (OCR + tabela, < 1 s). Se ela fecha patrocinador, fabricante e ano, acabou,
-  // sem VLM. Senão, a página mostra o que o OCR já achou e pede a completa (VLM), que só preenche o que faltava.
-  let parcialValores = null; // o que a rápida preencheu, para não sobrescrever o que o usuário editou enquanto esperava
+  // Two steps: first the fast sheet (OCR + sponsor table, < 1 s). If it settles sponsor, kit maker and year, done,
+  // no VLM. Otherwise the page shows what OCR found and asks for the full one (VLM), which only fills the gaps.
+  let parcialValores = null; // what the fast sheet filled in, so edits made while waiting are not overwritten
   async function carregarFicha(forcar) {
-    const esc = s => String(s ?? "—").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const esc = escHtml;
     const espera = () => document.getElementById("ficha-espera");
-    fichaCorpo.innerHTML = `<span class="chip cinza" id="ficha-espera">⏳ ${forcar ? "gerando com a VLM" : "lendo a camisa"}…</span>`;
-    const inicio = Date.now(), t = setInterval(() => espera() && (espera().textContent = `⏳ ${parcialValores ? "completando com a VLM" : "gerando a ficha"}… ${Math.round((Date.now() - inicio) / 1000)}s`), 1000);
+    fichaCorpo.innerHTML = `<span class="chip" id="ficha-espera">${forcar ? "Reading with the VLM" : "Reading the shirt"}…</span>`;
+    const inicio = Date.now(), t = setInterval(() => espera() && (espera().textContent = `${parcialValores ? "Filling the gaps with the VLM" : forcar ? "Reading with the VLM" : "Building the sheet"}… ${Math.round((Date.now() - inicio) / 1000)}s`), 1000);
     parcialValores = null;
     try {
       const u = new URL("<%= @id ? ficha_path(@id) : "" %>", location.href);
-      if (sel && sel.value && sel.value !== "__novo__") u.searchParams.set("time", sel.value); // sem time: a ficha sai sem tabela de patrocínios e sem chute de clube
+      if (sel && sel.value && sel.value !== "__novo__") u.searchParams.set("time", sel.value); // no club: the sheet comes without a sponsor table and without a club guess
       if (forcar) u.searchParams.set("forcar", "1");
       if (!forcar && semVlm()) u.searchParams.set("sem_vlm", "1");
       if (!forcar && !semVlm()) {
         const u0 = new URL(u); u0.searchParams.set("so_rapida", "1");
-        const r0 = await fetch(u0), d0 = await r0.json();
-        if (r0.ok && d0.origem !== "parcial") { clearInterval(t); mostrarFicha(d0, esc); return; } // cache, ou rápida completa
+        const r0 = await buscarCom(u0, {}, 60000), d0 = await r0.json();
+        if (r0.ok && d0.origem !== "parcial") { clearInterval(t); mostrarFicha(d0, esc); return; } // cache, or complete fast sheet
         if (r0.ok && d0.dados && Object.keys(d0.dados).length) mostrarParcial(d0, esc);
       }
-      const r = await fetch(u), d = await r.json();
+      const r = await buscarCom(u, {}, 180000), d = await r.json();
       clearInterval(t);
-      if (!r.ok) { fichaCorpo.innerHTML = `<span class="chip no">${esc(d.erro)}</span>` + montarFicha(parcialValores || {}, esc); parcialValores = null; return; }
+      if (!r.ok) { fichaCorpo.innerHTML = montarFicha(parcialValores || {}, esc) + `<p class="origem"><span class="chip no" role="alert">${esc(d.erro)}</span></p>`; parcialValores = null; return; }
       mostrarFicha(d, esc);
-    } catch (e) { clearInterval(t); fichaCorpo.innerHTML = `<span class="chip no">falha ao gerar a ficha</span>` + montarFicha({}, s => String(s ?? "")); }
+    } catch (e) {
+      clearInterval(t);
+      fichaCorpo.innerHTML = montarFicha(parcialValores || {}, esc) + `<p class="origem"><span class="chip no" role="alert">Could not build the sheet. Fill it in by hand or reload.</span></p>`;
+      parcialValores = null;
+    }
   }
 
-  // Rápida incompleta: mostra os campos já lidos (editáveis) e segue esperando a VLM para o resto
+  // Incomplete fast sheet: show the fields already read (editable) and keep waiting for the VLM
   function mostrarParcial(d, esc) {
-    parcialValores = Object.fromEntries(Object.keys(EDITAVEIS).map(k => [k, Array.isArray(d.dados[k]) ? d.dados[k].join(", ") : (d.dados[k] ?? "")]));
+    parcialValores = Object.fromEntries(Object.keys(EDITAVEIS).map(k => [k, valorCampo(d.dados, k)]));
     const lidos = (d.ocr && d.ocr.textos || []).map(x => `“${esc(x)}”`).join(", ");
     fichaCorpo.innerHTML = montarFicha(d.dados, esc, d.fontes) +
-      `<p class="suave origem" style="margin:10px 0 0"><span class="chip cinza" id="ficha-espera">⏳ completando com a VLM…</span> ` +
-      `<span class="tec">OCR leu ${lidos || "nada"} em ${d.ocr ? d.ocr.segundos : 0}s; faltou ${(d.lacunas || []).join(", ")}, que a VLM vai preencher</span></p>`;
+      `<p class="suave origem"><span class="chip" id="ficha-espera">Filling the gaps with the VLM…</span> ` +
+      `<span class="tec">OCR read ${lidos || "nothing"} in ${d.ocr ? d.ocr.segundos : 0}s; ${(d.lacunas || []).map(rotulo).join(", ")} still missing, the VLM will fill them.</span></p>`;
   }
 
   function mostrarFicha(d, esc) {
-    const f = d.dados, v = d.validacao, p = d.procedencia || {}, fontes = d.fontes || null;
-    // Campos que o usuário editou enquanto a VLM rodava continuam como ele deixou
+    const f = d.dados, v = d.validacao, p = d.procedencia || {}, fontes = d.fontes || {};
+    // Fields edited while the VLM was running stay as the person left them
     const editados = {};
     if (parcialValores) Object.keys(EDITAVEIS).forEach(k => { const i = fichaCorpo.querySelector(`input[name=${k}]`); if (i && i.value !== parcialValores[k]) editados[k] = i.value; });
     parcialValores = null;
     fichaDados = f; fichaCacheId = d.cache_id;
     palpiteEpoca = d.epoca || null;
-    // --- Parte limpa: a ficha editável, e uma linha dizendo de onde veio
-    let html = montarFicha(f, esc, fontes);
-    if (f.observacao) html += `<p class="suave tec" style="margin:8px 0 0">💬 ${esc(f.observacao)}</p>`;
-    // De onde veio a ficha: sempre visível (chip curto); com detalhes, a frase completa e o botão de reler
+    // --- Default view: the editable sheet and one line saying where it came from
+    let html = montarFicha(f, esc, d.fontes);
+    if (f.observacao) html += `<p class="suave tec" style="margin:8px 0 0">VLM note: ${esc(f.observacao)}</p>`;
+    // Origin: always visible (short chip + time); with Engineering, the full sentence and the re-read button
     const lidos = (d.ocr && d.ocr.textos || []).map(x => `“${esc(x)}”`).join(", ");
-    const reler = `<button class="btn sec" type="button" id="forcar-ficha" style="padding:2px 8px;font-size:12px">Ler com a VLM</button>`;
-    const comOcr = fontes && Object.values(fontes).includes("ocr");
-    html += `<p class="suave origem" style="margin:10px 0 0">` + (d.origem === "reaproveitada"
-      ? `<span class="chip ok">⚡ do cache</span> <span class="tec">reaproveitada de uma foto quase igual já analisada, em ${d.segundos}s ${reler}</span>`
-      : d.origem === "rapida"
-      ? (d.lacunas && d.lacunas.length ? `<span class="chip">✍️ preencha ${d.lacunas.map(esc).join(", ")}</span> <span class="suave">o OCR, a tabela e o CLIP não deram conta desses; ligue 🧠 VLM ou clique em Ler com a VLM</span> ` : "") + `<span class="chip ok">⚡ OCR + tabela</span> <span class="tec">OCR leu ${lidos || "nada"} (${d.ocr ? d.ocr.segundos : 0}s)${fontes.fabricante === "clip" ? "; fabricante pelo CLIP ajustado (logo, sem texto)" : ""}, ano pela sua tabela, cor e tipo pelo CLIP${d.clip ? " ajustado" : " original"}; a VLM não foi chamada ${reler}</span>`
-      : `<span class="chip">🔎 lida agora</span> <span class="tec">pela VLM, em ${d.segundos}s${comOcr ? `; patrocinador/fabricante confirmados pelo OCR (${lidos})` : (d.ocr ? ` (OCR leu ${lidos || "nada"} que batesse com a tabela)` : "")}</span>`) + `</p>`;
+    const tempo = s => `<span class="tempo">${esc(s)}s</span>`;
+    const reler = `<button class="btn sec mini" type="button" id="forcar-ficha">Read with the VLM</button>`;
+    const comOcr = Object.values(fontes).includes("ocr");
+    const faltam = d.lacunas || [];
+    let origem;
+    if (d.origem === "reaproveitada") {
+      origem = `<span class="chip">From cache</span> ${tempo(d.segundos)} <span class="tec">reused from a near-identical photo analysed before ${reler}</span>`;
+    } else if (d.origem === "rapida") {
+      // With gaps and the VLM off, the chip and the button are the way forward: both stay in the default view
+      origem = (faltam.length ? `<span class="chip atencao">Fill in: ${faltam.map(k => esc(EDITAVEIS[k] || k)).join(", ")}</span> ` : "") +
+        `<span class="chip">OCR + sponsor table</span> ${tempo(d.segundos)}` +
+        (faltam.length ? `<span class="dica-lacuna">OCR, the sponsor table and CLIP could not settle these. Type them, or turn on VLM. ${reler}</span>` : "") +
+        ` <span class="tec">OCR read ${lidos || "nothing"} (${d.ocr ? d.ocr.segundos : 0}s)${fontes.fabricante === "clip" ? "; kit maker from CLIP (logo, no text)" : ""}${fontes.ano === "tabela" ? "; year from the sponsor table" : ""}; colour and kit type from CLIP; the VLM was not called. ${faltam.length ? "" : reler}</span>`;
+    } else {
+      origem = `<span class="chip vlm">Read by the VLM</span> ${tempo(d.segundos)} <span class="tec">${comOcr ? `sponsor/kit maker confirmed by OCR (${lidos})` : (d.ocr ? (lidos ? `(OCR read ${lidos}; none of it matched the sponsor table)` : "(OCR read nothing)") : "")}</span>`;
+    }
+    html += `<p class="suave origem">${origem}</p>`;
     fichaCorpo.innerHTML = html;
     Object.entries(editados).forEach(([k, val]) => { const i = fichaCorpo.querySelector(`input[name=${k}]`); if (i) i.value = val; });
     const bf = document.getElementById("forcar-ficha"); if (bf) bf.onclick = () => carregarFicha(true);
 
-    // --- Parte técnica: cache semântico (foto mais parecida), OCR, cruzamento com a sua lista, JSON bruto
-    const comoFoi = d.origem === "rapida" ? `<span class="chip ok">ficha rápida (OCR + tabela)</span> <span class="suave">em ${d.segundos}s, sem chamar a VLM</span>` : `<span class="chip">ficha gerada pela VLM</span> <span class="suave">em ${d.segundos}s`;
+    // --- Engineering: semantic cache (closest photo), OCR, cross-check with the sponsor table, raw JSON
+    const comoFoi = d.origem === "rapida" ? `<span class="chip">Fast sheet (OCR + sponsor table)</span> <span class="suave">in ${d.segundos}s, without calling the VLM</span>` : `<span class="chip vlm">Sheet written by the VLM</span> <span class="suave">in ${d.segundos}s`;
     let tec = `<div class="procedencia">`;
     if (p.mais_proxima) {
       const mp = p.mais_proxima, pct = (mp.similaridade * 100).toFixed(1);
-      tec += `<figure class="mais-parecida"><img src="/cache/${mp.id}" alt="foto mais parecida já analisada"><figcaption>mais parecida no cache<br><b>${pct}%</b></figcaption></figure>` +
-        `<div>🔎 Comparada com todas as fotos já analisadas (${esc(p.metodo)}, ${p.vetor_segundos}s), a mais parecida está ao lado: <b>${pct}%</b> <span class="suave">(limiar ${(p.limiar * 100).toFixed(0)}%; guardada como ${esc(mp.time)}${mp.epoca ? " " + esc(mp.epoca) : ""})</span><br>` +
+      // Thumbnail of a photo analysed before: Engineering only
+      tec += `<figure class="mais-parecida"><img src="/cache/${mp.id}" alt="closest photo analysed before"><figcaption>Closest in cache<br><b class="mono">${pct}%</b></figcaption></figure>` +
+        `<div>Compared with every photo analysed before (${esc(p.metodo)}, ${p.vetor_segundos}s); the closest is shown: <b>${pct}%</b> <span class="suave">(threshold ${(p.limiar * 100).toFixed(0)}%; stored as ${esc(mp.time)}${mp.epoca ? " " + esc(mp.epoca) : ""})</span><br>` +
         (d.origem === "reaproveitada"
-          ? `<span class="chip ok">${p.mesma_foto ? "é exatamente a mesma foto já analisada: ficha reaproveitada" : "ficha reaproveitada dessa foto"}</span> <span class="suave">em ${d.segundos}s, sem chamar a VLM</span>`
-          : comoFoi + (d.origem === "rapida" ? "" : ` — ${mp.similaridade >= p.limiar ? "parecida, mas o CLIP apontou outro time" : "abaixo do limiar"}</span>`)) + `</div>`;
+          ? `<b>${p.mesma_foto ? "The exact same photo was analysed before: sheet reused" : "Sheet reused from this photo"}</b> <span class="suave">in ${d.segundos}s, without calling the VLM</span>`
+          : comoFoi + (d.origem === "rapida" ? "" : `; ${mp.similaridade >= p.limiar ? "similar, but the neighbours point to another club" : "below the threshold"}</span>`)) + `</div>`;
     } else {
-      tec += `<div>🔎 Nenhuma foto analisada antes: ${comoFoi}${d.origem === "rapida" ? "" : "</span>"}</div>`;
+      tec += `<div>No photo analysed before: ${comoFoi}${d.origem === "rapida" ? "" : "</span>"}</div>`;
     }
     tec += `</div>`;
     if (d.ocr) {
       const cas = d.casamentos || {};
-      const casou = ["patrocinador", "fabricante"].filter(k => cas[k]).map(k => `${k} <b>${esc(cas[k].candidato)}</b> <span class="suave">(de “${esc(cas[k].lido)}”, ${Math.round(cas[k].similaridade * 100)}%)</span>`);
-      tec += `<p style="margin:10px 0 0">🔤 <b>OCR</b> leu ${lidos || "nada"} em ${d.ocr.segundos}s` + (casou.length ? `; na sua tabela casou ${casou.join(" e ")}` : (fontes && Object.values(fontes).includes("ocr") ? "" : "; nada casou com a sua tabela")) +
-        (d.anos_possiveis && d.anos_possiveis.length ? `; anos compatíveis: ${d.anos_possiveis.join(", ")}` : "") + (d.lacunas && d.lacunas.length ? ` <span class="suave">(faltou ${d.lacunas.join(", ")}${d.origem === "rapida" ? "" : ": por isso a VLM foi chamada"})</span>` : "") + `</p>`;
+      const casou = ["patrocinador", "fabricante"].filter(k => cas[k]).map(k => `${rotulo(k)} <b>${esc(cas[k].candidato)}</b> <span class="suave">(from “${esc(cas[k].lido)}”, ${Math.round(cas[k].similaridade * 100)}%)</span>`);
+      tec += `<p><b>OCR</b> read ${lidos || "nothing"} in ${d.ocr.segundos}s` + (casou.length ? `; matched in the sponsor table: ${casou.join(" and ")}` : (comOcr ? "" : "; nothing matched the sponsor table")) +
+        (d.anos_possiveis && d.anos_possiveis.length ? `; possible years: ${d.anos_possiveis.join(", ")}` : "") + (faltam.length ? ` <span class="suave">(${faltam.map(rotulo).join(", ")} missing${d.origem === "rapida" ? "" : ", so the VLM was called"})</span>` : "") + `</p>`;
     }
-      if (v && Object.keys(v.anos_por_time).length) {
-        const usados = v.parcial ? `só o ${v.parcial} “${esc(v.parcial === "fabricante" ? f.fabricante : f.patrocinador)}” (o outro não bateu com a lista)` :
-          [v.patrocinador && `patrocinador “${esc(f.patrocinador)}”`, v.fabricante && `fabricante “${esc(f.fabricante)}”`].filter(Boolean).join(" + ");
-        tec += `<p style="margin:10px 0 0">📋 <b>Na sua lista</b>, ${usados} bate com: ` +
-          Object.entries(v.anos_por_time).map(([time, anos]) => `<span class="chip ${v.parcial ? "" : "ok"}">${esc(time)} ${esc(anos.join(", "))}</span>`).join(" ") + `</p>`;
-      } else if (v) {
-        tec += `<p class="suave" style="margin:10px 0 0">📋 Na sua lista, nenhum ano bate com esse patrocinador/fabricante (ou a lista não os registra).</p>`;
-      }
-      if (d.origem !== "rapida") tec += `<p class="suave" style="margin:10px 0 0">A VLM leu o time como <b>${esc(f.time)}</b>${d.com_tabela ? " e recebeu a tabela de patrocínios do time apontado pelo CLIP" : ""}${d.ocr ? ", e o que o OCR leu como pista" : ""}.</p>`;
-      if (d.bruto) tec += `<details style="margin-top:8px"><summary class="suave" style="font-weight:400">JSON bruto</summary><pre style="font-size:12px">${esc(d.bruto)}</pre></details>`;
-      document.getElementById("ficha-tec-corpo").innerHTML = tec;
+    if (v && Object.keys(v.anos_por_time).length) {
+      const usados = v.parcial ? `only the ${rotulo(v.parcial)} “${esc(v.parcial === "fabricante" ? f.fabricante : f.patrocinador)}” (the other did not match the table)` :
+        [v.patrocinador && `sponsor “${esc(f.patrocinador)}”`, v.fabricante && `kit maker “${esc(f.fabricante)}”`].filter(Boolean).join(" + ");
+      tec += `<p><b>In the sponsor table</b>, ${usados} matches: ` +
+        Object.entries(v.anos_por_time).map(([time, anos]) => `<span class="chip">${esc(time)} ${esc(anos.join(", "))}</span>`).join(" ") + `</p>`;
+    } else if (v) {
+      tec += `<p class="suave">In the sponsor table, no year matches this sponsor/kit maker (or the table does not list them).</p>`;
+    }
+    const lido = f.time || f.time_lido_pela_vlm;
+    if (d.origem !== "rapida" && lido) tec += `<p class="suave">The VLM read the club as <b>${esc(lido)}</b>${d.com_tabela ? "; it was given the sponsor table of the club the neighbours pointed to" : ""}${d.ocr ? `${d.com_tabela ? ", and" : "; it was given"} the OCR text as a hint` : ""}.</p>`;
+    if (d.bruto) tec += `<details style="margin-top:8px"><summary class="suave" style="font-weight:400">Raw JSON</summary><pre>${esc(d.bruto)}</pre></details>`;
+    document.getElementById("ficha-tec-corpo").innerHTML = tec;
   }
   if (fichaCorpo) carregarFicha(false);
-
-
 </script>

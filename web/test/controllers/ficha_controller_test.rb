@@ -101,7 +101,7 @@ class FichaControllerTest < ActionDispatch::IntegrationTest
     assert_equal "rapida", d["origem"]
     assert_equal 0, @chamadas_vlm
     assert_equal "1993", d["epoca"]
-    assert_equal({ "patrocinador" => "Coca-Cola", "fabricante" => "ProOnze", "ano" => "1993", "cor_principal" => "branco", "tipo" => "home" },
+    assert_equal({ "patrocinador" => "Coca-Cola", "fabricante" => "ProOnze", "ano" => "1993", "cor_principal" => "white", "tipo" => "home" },
                  d["dados"].slice("patrocinador", "fabricante", "ano", "cor_principal", "tipo"))
     assert_equal "ocr", d["fontes"]["patrocinador"]
     assert_equal ["Coca-Cola", "proonze", "MARCA REG."], d["ocr"]["textos"]

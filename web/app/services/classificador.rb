@@ -47,8 +47,8 @@ class Classificador
     def criar_clube(nome)
       nome = nome.to_s.strip
       pasta = I18n.transliterate(nome).downcase.gsub(/[^a-z0-9]+/, "")
-      return [nil, "Digite o nome do time."] if pasta.empty?
-      return [nil, "O time #{nome} já existe."] if clubes.key?(pasta)
+      return [nil, "Type the club name."] if pasta.empty?
+      return [nil, "The club #{nome} already exists."] if clubes.key?(pasta)
 
       FileUtils.mkdir_p(CAMISAS.join(pasta))
       File.write(RAIZ.join("clubes.json"), JSON.pretty_generate(clubes.merge(pasta => nome)))

@@ -13,15 +13,15 @@ module FichaVlm
     Look at the photo and fill this JSON. Read any text printed on the shirt (sponsor, brand, crest).
     Answer with the JSON only, no markdown, no explanation.
     {
-      "time": "club or national team name, in Portuguese",
+      "time": "club or national team name, in English",
       "ano": "estimated year or range like 1995-1996; null if you cannot tell",
       "patrocinador": "main sponsor printed on the chest, or null",
       "fabricante": "kit manufacturer brand (Adidas, Umbro, Finta...), or null",
-      "cor_principal": "main colour",
-      "cores": ["list", "of", "colours"],
+      "cor_principal": "main colour, in English",
+      "cores": ["list", "of", "colours in English"],
       "tipo": "home, away, third, goalkeeper or unknown",
       "confianca": "high, medium or low",
-      "observacao": "one short sentence (in Portuguese) with the clues you used"
+      "observacao": "one short sentence (in English) with the clues you used"
     }
   TXT
 
@@ -85,7 +85,7 @@ module FichaVlm
   # pasta_time: time apontado pelo CLIP; se tiver lista, ela entra no prompt para a VLM datar a camisa
   # ocr: textos que o OCR leu na camisa (FichaRapida); entram no prompt como pista, com o aviso de que podem ter erros
   def gerar(caminho, pasta_time: nil, ocr: nil)
-    raise Erro, "Ollama não está rodando em #{URL}." unless disponivel?
+    raise Erro, "Ollama is not running at #{URL}." unless disponivel?
     inicio = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     tabela = pasta_time && tabela_prompt(pasta_time)
     prompt = tabela ? "#{PROMPT}\n#{tabela}" : PROMPT
@@ -103,7 +103,7 @@ module FichaVlm
     dados = CAMPOS.to_h { [_1, dados[_1]] }
     { dados: dados, bruto: bruto, com_tabela: !tabela.nil?, segundos: (Process.clock_gettime(Process::CLOCK_MONOTONIC) - inicio).round(1), validacao: validar(dados) }
   rescue Errno::ECONNREFUSED, Net::OpenTimeout, Net::ReadTimeout => e
-    raise Erro, "Falha ao falar com o Ollama (#{e.class.name.demodulize})."
+    raise Erro, "Could not reach Ollama (#{e.class.name.demodulize})."
   end
 
   def post(rota, corpo)
@@ -111,7 +111,7 @@ module FichaVlm
     req = Net::HTTP::Post.new(uri, "Content-Type" => "application/json")
     req.body = corpo.to_json
     resp = Net::HTTP.start(uri.host, uri.port, read_timeout: 180) { |h| h.request(req) }
-    raise Erro, "Ollama respondeu #{resp.code}: #{resp.body.to_s[0, 200]}" unless resp.is_a?(Net::HTTPSuccess)
+    raise Erro, "Ollama answered #{resp.code}: #{resp.body.to_s[0, 200]}" unless resp.is_a?(Net::HTTPSuccess)
     JSON.parse(resp.body)
   end
 

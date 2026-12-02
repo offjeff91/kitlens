@@ -5,7 +5,7 @@ class ReferenciasController < ApplicationController
     corpo = request.content_type.to_s.include?("json") ? (JSON.parse(request.body.read) rescue {}) : params.to_unsafe_h
     id = corpo["id"].to_s
     origem = Uploads.caminho(id)
-    return erro("Foto não encontrada.", :not_found) unless origem&.exist?
+    return erro("Photo not found.", :not_found) unless origem&.exist?
 
     pasta = corpo["pasta"].to_s
     if pasta == "__novo__"
@@ -17,7 +17,7 @@ class ReferenciasController < ApplicationController
         return erro(falha) if falha
       end
     end
-    return erro("Time inválido.") unless Classificador.clubes.key?(pasta)
+    return erro("Choose a club before saving.") unless Classificador.clubes.key?(pasta)
 
     # A ficha corrigida: só os campos editáveis (cores vira lista); a época (pasta) vem do ano
     ficha = (corpo["ficha"].is_a?(Hash) ? corpo["ficha"] : {}).slice("ano", "patrocinador", "fabricante", "tipo", "cor_principal", "cores")

@@ -1,64 +1,82 @@
-<h1>Como funciona</h1>
-<p class="sub">Como o app descobre de que time é uma camisa, sem uma lista fixa de times. Os números abaixo são os de agora.</p>
+<% content_for :title, "How it works" %>
+<% limiar = Vizinhos.limiar %>
+<h1>How it works</h1>
+<p class="sub">A retrieval system, not a classifier: CLIP measures similarity, labelled photos vote, and below a threshold the answer is “not recognised”. Thresholds and counts on this page are read live from this install.</p>
 
+<ol class="fluxo" aria-label="Pipeline">
+  <li>Photo</li>
+  <li>Cut-out<small>U²-Net</small></li>
+  <li>CLIP vector<small>512-d</small></li>
+  <li>Nearest neighbours<small>pgvector, HNSW</small></li>
+  <li class="decide">Vote + threshold<small>or “not recognised”</small></li>
+  <li>Kit sheet<small>OCR + sponsor table, optional VLM</small></li>
+</ol>
+
+<h2>Try the threshold</h2>
 <div class="card">
-  <h3>O problema</h3>
-  Identificar camisas de futebol de <b>qualquer</b> time, inclusive um que o app nunca viu. Um classificador com uma frase por time não serve: o custo cresce com o número de times e, diante de um time desconhecido, ele escolhe o “menos improvável” dos que conhece. Aqui o CLIP só <b>mede parecença</b> e quem decide é uma busca nas fotos que você já rotulou.
+  <p style="margin-top:0">The similarity of the closest photo decides whether the club is recognised. Move it and see what the app would do (the real threshold is <b class="mono"><%= pct_limiar(limiar) %></b>):</p>
+  <div class="limiar-demo">
+    <label for="sim" class="tag">Closest reference: <output id="sim-v" for="sim">75%</output> similar</label>
+    <input type="range" id="sim" min="0.5" max="1" step="0.005" value="0.75">
+    <%= medidor(0.75, limiar, id: "medidor-demo", legenda: false) %>
+  </div>
+  <div id="veredito" class="veredito" role="status"></div>
+  <p class="suave" style="margin-bottom:0">Same-club and other-club similarities overlap, so no threshold is perfect: kitlens prefers asking you to confirm over accepting a wrong club. Measured numbers and protocol are in the README.</p>
 </div>
 
-<h2>1. O CLIP vira um “medidor de parecença”</h2>
+<h2>The problem</h2>
+<div class="card">
+  Identify football shirts of <b>any</b> club, including one the app has never seen. A classifier with one phrase per club does not work: the cost grows with the number of clubs and, faced with an unknown club, it picks the least unlikely one it knows. Here CLIP only <b>measures similarity</b>; a search over the photos you have labelled decides.
+</div>
+
+<h2>CLIP as a similarity meter</h2>
 <div class="card">
   <div class="torres">
-    <div class="torre">🖼️ <b>Foto</b><br>→ 512 números<div class="vec">[0.12, −0.40, 0.07, …]</div></div>
-    <div style="font-size:22px">≈</div>
-    <div class="torre t">📝 <b>Nome do time</b><br>→ 512 números<div class="vec">[0.10, −0.38, 0.11, …]</div></div>
+    <div class="torre"><b>Photo</b> → 512 numbers<div class="vec">[0.12, −0.40, 0.07, …]</div></div>
+    <div class="mono" aria-label="is compared with">≈</div>
+    <div class="torre"><b>Club name</b> → 512 numbers<div class="vec">[0.10, −0.38, 0.11, …]</div></div>
   </div>
-  <p>O CLIP original (sem treino nosso) escreve fotos e frases no mesmo “espaço”: coisas parecidas ficam com listas de números parecidas (a similaridade é o cosseno do ângulo entre as listas). Usamos o CLIP só para gerar esses números, nunca para escolher entre frases.</p>
+  <p style="margin-bottom:0">Raw CLIP (no training of ours) places photos and phrases in the same space: similar things get similar lists of numbers (similarity is the cosine of the angle between them). kitlens uses CLIP only to produce these numbers, never to choose between phrases.</p>
 </div>
 
-<h2>2. O que acontece com cada foto</h2>
+<h2>What happens to each photo</h2>
 <div class="card">
-  <div class="passo"><div class="num">1</div><div>
-    <b>Recorte.</b> O U²-Net tira o fundo e deixa só a camisa.</div></div>
-  <div class="passo"><div class="num">2</div><div>
-    <b>Vetor da foto.</b> Uma passada pela torre de imagem do CLIP: 512 números.</div></div>
-  <div class="passo"><div class="num">3</div><div>
-    <b>Vizinhos.</b> O Postgres (pgvector, índice HNSW) acha as 10 fotos rotuladas mais parecidas<%= " entre as #{@referencias} da sua coleção" if @referencias %>, em cerca de 1 ms. Cada uma vota no time dela.</div></div>
-  <div class="passo"><div class="num">4</div><div>
-    <b>Reconheceu ou não?</b> Se a foto mais parecida tiver semelhança de pelo menos <b><%= (Vizinhos.limiar * 100).round %>%</b>, o time é o dos vizinhos. Senão, o app diz <b>“não reconheci”</b> e não escolhe nenhum time da coleção.</div></div>
-  <div class="passo"><div class="num">5</div><div>
-    <b>Palpites do catálogo.</b> O mesmo vetor da foto é comparado com o vetor de texto de cada nome de clube e seleção<%= " (#{@catalogo} no catálogo)" if @catalogo %>. Esses vetores foram calculados uma única vez, na importação (Wikidata), e ficam no banco. Serve só de sugestão, e você também pode procurar pelo nome.</div></div>
-  <div class="passo"><div class="num">6</div><div>
-    <b>Ficha.</b> OCR lê patrocinador e fabricante, a tabela de patrocínios do time fecha o ano e, se faltar algo, uma VLM local (Qwen via Ollama) completa. Sem time escolhido, o clube que a VLM “leu” fica só como pista, nunca vira o time da ficha.</div></div>
-  <div class="passo"><div class="num">7</div><div>
-    <b>Salvar.</b> A foto vai para a coleção com a ficha corrigida e entra nas referências na hora. Time novo não precisa de treino nenhum.</div></div>
+  <ol class="passos">
+    <li><b>Cut-out.</b> U²-Net removes the background and keeps the shirt.</li>
+    <li><b>Photo vector.</b> One pass through CLIP's image tower: 512 numbers.</li>
+    <li><b>Neighbours.</b> PostgreSQL (pgvector, HNSW index) finds the <%= Vizinhos::K %> closest labelled photos<%= " among your #{number_with_delimiter(@referencias)} references" if @referencias %> in about 1 ms. Each one votes for its club.</li>
+    <li><b>Recognised or not?</b> If the closest photo is at least <b><%= pct_limiar(limiar) %></b> similar, the club is the neighbours' club. Otherwise the answer is <b>“not recognised”</b> and no club from the references is picked.</li>
+    <li><b>Catalogue suggestions.</b> The same photo vector is compared with the text vector of every club and national team name<%= " (#{number_with_delimiter(@catalogo)} in the catalogue)" if @catalogo.to_i.positive? %>. Those vectors were computed once, at import (Wikidata), and live in the database. Suggestions only; you can also search by name.</li>
+    <li><b>Sheet.</b> OCR reads the sponsor and kit maker, the club's sponsor table narrows the year and, if something is missing, a local VLM (Qwen via Ollama) fills it in. With no club chosen, the club the VLM “read” stays a hint and never becomes the sheet's club.</li>
+    <li><b>Save.</b> The photo joins the references with the corrected sheet and votes from the next search on. A new club needs no training at all.</li>
+  </ol>
 </div>
 
-<h2>3. Teste o limiar</h2>
-<div class="card">
-  <p>A similaridade da foto mais parecida decide se o time é reconhecido. Mexa e veja o que o app faria (o limiar real é <b><%= (Vizinhos.limiar * 100).round %>%</b>):</p>
-  <div class="slider"><span><b>Mais parecida</b></span><input type="range" id="sim" min="0.5" max="1" step="0.01" value="0.75"><span id="sim-v">75%</span></div>
-  <div id="veredito" class="card" style="margin-top:8px"></div>
-  <p class="suave">Medido nas 92 fotos de 4 times (leave-one-out), o vizinho do mesmo time tem mediana de 90% e o melhor de outro time, 84%. As faixas se sobrepõem, por isso o limiar não é perfeito: é preferível pedir para você confirmar a aceitar um time errado.</p>
-</div>
-
-<h2>4. Limites conhecidos</h2>
+<h2>Known limits</h2>
 <div class="grid2">
-  <div class="card"><h3>Poucas referências</h3>Com <%= @clubes %> times e poucas fotos de cada, o limiar é pouco confiável. Quanto mais fotos rotuladas de mais times, melhor ele fica, sem treinar nada.</div>
-  <div class="card"><h3>Palpites do catálogo são fracos</h3>O CLIP original reconhece mal o nome de um clube só pela camisa. Os palpites ajudam, mas a busca por nome é o caminho mais certo.</div>
-  <div class="card"><h3>Vários uniformes</h3>Titular, reserva e terceira camisa parecem times diferentes. Fotos de cada uma ajudam o vizinho certo a aparecer.</div>
-  <div class="card"><h3>Época</h3>O ano vem da ficha (OCR + tabela + VLM). A época pelos vizinhos é experimental.</div>
+  <div class="card"><h3>Few references</h3>With <%= @clubes %> clubs and few photos of each, the threshold is unreliable. More labelled photos of more clubs make it better, with no training.</div>
+  <div class="card"><h3>Catalogue suggestions are weak</h3>Raw CLIP is poor at naming a club from the shirt alone. Suggestions help, but searching by name is the surer path.</div>
+  <div class="card"><h3>Several kits</h3>Home, away and third shirts look like different clubs. Photos of each help the right neighbour show up.</div>
+  <div class="card"><h3>Era</h3>The year comes from the sheet (OCR + sponsor table + VLM). Era by neighbours is experimental.</div>
+</div>
+
+<div class="fim-pagina">
+  <%= link_to "Identify a shirt", root_path, class: "btn" %>
+  <span class="suave">Measured numbers and protocol: <a href="https://github.com/offjeff91/kitlens#evidence">README, Evidence section</a></span>
 </div>
 
 <script>
-  const LIMIAR = <%= Vizinhos.limiar %>;
-  const sim = document.getElementById("sim"), v = document.getElementById("veredito");
+  const LIMIAR = <%= limiar %>;
+  const sim = document.getElementById("sim"), v = document.getElementById("veredito"), medidor = document.getElementById("medidor-demo");
   function mostrar() {
-    const x = +sim.value;
-    document.getElementById("sim-v").textContent = Math.round(x * 100) + "%";
-    v.innerHTML = x >= LIMIAR
-      ? "✅ <b>Reconhecido.</b> O time é o dos vizinhos mais próximos, e a ficha já usa a tabela de patrocínios dele."
-      : "⚠️ <b>Não reconheci este time.</b> Nenhum time é escolhido: o app mostra palpites do catálogo e a busca por nome.";
+    const x = +sim.value, ok = x >= LIMIAR;
+    document.getElementById("sim-v").textContent = (x * 100).toFixed(1).replace(/\.0$/, "") + "%";
+    medidor.querySelector(".trilho i").style.width = ((x - 0.5) / 0.5 * 100) + "%";
+    medidor.className = "medidor " + (ok ? "ok" : "abaixo");
+    v.className = "veredito " + (ok ? "ok" : "abaixo");
+    v.innerHTML = ok
+      ? `<span class="estado ok">Recognised</span> The club is the nearest neighbours' club, and the sheet uses that club's sponsor table.`
+      : `<span class="estado atencao">Not recognised</span> No club is picked: the app shows catalogue suggestions and the name search.`;
   }
   sim.addEventListener("input", mostrar); mostrar();
 </script>

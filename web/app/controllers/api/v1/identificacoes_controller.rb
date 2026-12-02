@@ -8,16 +8,16 @@ module Api
       before_action :autenticar
 
       def create
-        return render(json: { erro: "envie a foto no campo `foto`" }, status: :bad_request) unless params[:foto].respond_to?(:original_filename)
+        return render(json: { erro: "send the photo in the `foto` field" }, status: :bad_request) unless params[:foto].respond_to?(:original_filename)
         bytes = params[:foto].read
-        return render(json: { erro: "imagem grande demais" }, status: :payload_too_large) if bytes.bytesize > Uploads::LIMITE
+        return render(json: { erro: "image too large" }, status: :payload_too_large) if bytes.bytesize > Uploads::LIMITE
         id = Uploads.gravar(bytes, nil, recortar: false) # valida pelo conteúdo (o nome do arquivo pode não ter extensão)
         Uploads.recortar(id)
         render json: resposta(id)
       rescue Uploads::Erro => e
         render json: { erro: e.message }, status: :unprocessable_entity
       rescue Banco::Indisponivel => e
-        render json: { erro: "banco indisponível: #{e.message}" }, status: :service_unavailable
+        render json: { erro: "database unavailable: #{e.message}" }, status: :service_unavailable
       ensure
         Dir[Uploads::DIR.join("#{id.sub(/\.\w+\z/, '')}*")].each { File.delete(_1) rescue nil } if id # original, recorte e info do recorte
       end
@@ -27,7 +27,7 @@ module Api
       def autenticar
         token = ENV["API_TOKEN"].presence
         ok = token ? ActiveSupport::SecurityUtils.secure_compare(request.headers["X-Api-Token"].to_s, token) : request.local?
-        render(json: { erro: "não autorizado" }, status: :unauthorized) unless ok
+        render(json: { erro: "unauthorized" }, status: :unauthorized) unless ok
       end
 
       def resposta(id) = IdentificarFoto.resposta(id)

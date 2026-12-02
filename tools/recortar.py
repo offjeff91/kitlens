@@ -58,7 +58,7 @@ def recortar(img):
     x0, y0, x1, y1 = caixa
     area = (x1 - x0) * (y1 - y0) / (w * h)
     if area < AREA_MIN:
-        info["motivo"] = f"máscara pequena demais ({area:.0%})"
+        info["motivo"] = f"mask too small ({area:.0%})"
         return img, info
     mx, my = int((x1 - x0) * MARGEM), int((y1 - y0) * MARGEM)
     x0, y0, x1, y1 = max(0, x0 - mx), max(0, y0 - my), min(w, x1 + mx), min(h, y1 + my)

@@ -21,26 +21,26 @@ module Uploads
   # Baixa a imagem de uma URL (foto arrastada de um site). Segue até 3 redirecionamentos.
   def baixar(url, saltos = 3, recortar: true, ua: UA_PADRAO)
     uri = URI.parse(url.to_s.strip)
-    raise Erro, "Isso não parece um endereço de imagem." unless uri.is_a?(URI::HTTP) && uri.host
+    raise Erro, "That does not look like an image address." unless uri.is_a?(URI::HTTP) && uri.host
 
     resposta = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 8, read_timeout: 15) do |http|
       http.request_get(uri.request_uri, "User-Agent" => ua, "Accept" => "image/*")
     end
     case resposta
     when Net::HTTPRedirection
-      raise Erro, "Endereço redireciona demais." if saltos.zero?
+      raise Erro, "The address redirects too many times." if saltos.zero?
       return baixar(URI.join(uri, resposta["location"]).to_s, saltos - 1, recortar: recortar, ua: ua)
     when Net::HTTPSuccess
       tipo = resposta["content-type"].to_s.split(";").first
       ext = TIPOS[tipo]
-      raise Erro, "O site não devolveu uma imagem jpg/png/webp (veio #{tipo.presence || 'nada'}). Tente salvar a imagem e arrastar o arquivo." unless ext
-      raise Erro, "Imagem grande demais." if resposta.body.bytesize > LIMITE
+      raise Erro, "The site did not return a jpg/png/webp image (got #{tipo.presence || 'nothing'}). Try saving the image and dropping the file." unless ext
+      raise Erro, "Image too large." if resposta.body.bytesize > LIMITE
       gravar(resposta.body, ext, recortar: recortar)
     else
-      raise Erro, "O site recusou o download (#{resposta.code})."
+      raise Erro, "The site refused the download (#{resposta.code})."
     end
   rescue URI::InvalidURIError, SocketError, Timeout::Error, OpenSSL::SSL::SSLError, Errno::ECONNREFUSED => e
-    raise Erro, "Não consegui baixar a imagem (#{e.class.name.demodulize})."
+    raise Erro, "Could not download the image (#{e.class.name.demodulize})."
   end
 
   # Grava sempre como JPEG RGB: o informers não converte imagens com canal alpha (PNG/WebP transparentes),
@@ -57,7 +57,7 @@ module Uploads
     recortar(id) if recortar
     id
   rescue Vips::Error => e
-    raise Erro, "Não consegui ler essa imagem (#{e.message.lines.first&.strip})."
+    raise Erro, "Could not read this image (#{e.message.lines.first&.strip})."
   end
 
   def recortar(id)

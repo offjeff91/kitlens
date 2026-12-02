@@ -17,7 +17,7 @@ class TestarControllerTest < ActionDispatch::IntegrationTest
   test "sem foto nem url, volta com aviso" do
     post testar_path, params: {}
     assert_redirected_to root_path
-    assert_match(/Escolha uma foto/, flash[:alert])
+    assert_match(/Choose a photo/, flash[:alert])
   end
 
   test "página da foto sem referências: sem palpite, sem painéis de modelo por time" do
@@ -25,7 +25,7 @@ class TestarControllerTest < ActionDispatch::IntegrationTest
     Vizinhos.stub(:classificar, nil) { get root_path(id: id) }
     assert_response :success
     assert_select "#sel-time option[selected]", 0, "sem referências não há palpite de time"
-    assert_select "#aviso-desconhecido", /Não reconheci/
+    assert_select "#aviso-desconhecido", /Not recognised/
     assert_select "#clip-original", 0
     assert_select "input#chk-tec"
     refute_match(/discordam/, response.body)
@@ -54,18 +54,18 @@ class TestarControllerTest < ActionDispatch::IntegrationTest
     id = Sandbox.upload
     longe = VIZINHOS.merge(reconhecido: false, melhor_similaridade: 0.41)
     Vizinhos.stub(:classificar, longe) { Vizinhos.stub(:epoca, nil) { get root_path(id: id) } }
-    assert_select "#aviso-desconhecido", /Não reconheci/
+    assert_select "#aviso-desconhecido", /Not recognised/
     assert_select "#aviso-desconhecido", /41/
     assert_select "#aviso-desconhecido .cand[data-nome=Independiente]", 1, "candidato do catálogo"
     assert_select "#sel-time option[selected]", 0, "não chuta um dos times da coleção"
-    assert_select "#sel-time option[value='']", /escolha o time/
+    assert_select "#sel-time option[value='']", /Choose a club/
   end
 
   test "sem Postgres a página continua, sem time" do
     id = Sandbox.upload
     Vizinhos.stub(:classificar, ->(_c) { raise Banco::Indisponivel, "fora" }) { get root_path(id: id) }
     assert_response :success
-    assert_select "#aviso-desconhecido", /Não reconheci/
+    assert_select "#aviso-desconhecido", /Not recognised/
     assert_select "#sel-time option[selected]", 0
   end
 

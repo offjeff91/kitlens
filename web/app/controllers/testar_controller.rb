@@ -18,6 +18,10 @@ class TestarController < ApplicationController
       # Só há palpite se a foto estiver perto de alguma foto rotulada; senão "não reconhecido" (nada de escolher o menos
       # improvável entre os times da coleção): a tela mostra candidatos do catálogo e deixa escolher ou criar o time
       @palpite = @vizinhos[:ranking].first[:pasta] if @vizinhos&.dig(:reconhecido)
+    else
+      # Empty state: how many references vote today (nil when the database is unavailable)
+      @referencias = (Vizinhos.total rescue nil)
+      @clubes = Classificador.clubes.size
     end
   end
 
@@ -29,7 +33,7 @@ class TestarController < ApplicationController
       elsif params[:url].present?
         Uploads.baixar(params[:url])
       end
-    return redirect_to(root_path, alert: "Escolha uma foto (jpg, png ou webp) ou arraste uma imagem de um site.") unless @id
+    return redirect_to(root_path, alert: "Choose a photo (jpg, png or webp) or drag an image from a website.") unless @id
 
     redirect_to root_path(id: @id, frases: params[:frases].presence)
   rescue Uploads::Erro => e

@@ -13,7 +13,7 @@ class FichaRapidaTest < ActiveSupport::TestCase
   test "patrocinador + fabricante fecham um ano: ficha completa, com cor e tipo do CLIP, sem VLM" do
     r = com_ocr(["Coca-Cola", "proonze", "MARCA REG."]) { FichaRapida.gerar("foto.jpg", pasta_time: "botafogo") }
     assert r[:completa]
-    assert_equal({ "time" => "Botafogo", "patrocinador" => "Coca-Cola", "fabricante" => "ProOnze", "ano" => "1993", "cor_principal" => "branco", "tipo" => "home" },
+    assert_equal({ "time" => "Botafogo", "patrocinador" => "Coca-Cola", "fabricante" => "ProOnze", "ano" => "1993", "cor_principal" => "white", "tipo" => "home" },
                  r[:dados].slice("time", "patrocinador", "fabricante", "ano", "cor_principal", "tipo"))
     assert_equal({ "patrocinador" => "ocr", "fabricante" => "ocr", "ano" => "tabela", "cor_principal" => "clip" }, r[:fontes].slice("patrocinador", "fabricante", "ano", "cor_principal"))
     assert_equal [1993], r[:anos_possiveis]
@@ -34,7 +34,7 @@ class FichaRapidaTest < ActiveSupport::TestCase
     assert_equal %w[fabricante], r[:lacunas]
     assert_equal "1992-1993", r[:dados]["ano"]
     assert_equal [1992, 1993], r[:anos_possiveis]
-    assert_equal "branco", r[:dados]["cor_principal"], "cor e tipo vêm do CLIP mesmo com lacuna (modo sem VLM mostra isso)"
+    assert_equal "white", r[:dados]["cor_principal"], "cor e tipo vêm do CLIP mesmo com lacuna (modo sem VLM mostra isso)"
   end
 
   test "patrocinador que a tabela tem em muitos anos: ano ambíguo fica como lacuna" do

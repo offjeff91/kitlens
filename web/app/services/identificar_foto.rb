@@ -23,6 +23,6 @@ module IdentificarFoto
       ano_sugerido: epoca.to_a.first&.dig(:epoca).to_s[/\d{4}/]&.to_i, # primeiro ano da época mais votada
       epoca: epoca.to_a.first(3).map { { epoca: _1[:epoca], score: _1[:score].round(3) } },
       sugestoes_do_catalogo: r[:candidatos].first(5).map { { qid: _1[:qid], nome: _1[:nome], pais: _1[:pais] } },
-      aviso: "sugestão do modelo; confirme antes de publicar" }
+      aviso: "model suggestion; confirm before publishing" }
   end
 end

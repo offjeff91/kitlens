@@ -81,7 +81,7 @@ module Sandbox
 
   def ficha_vlm(ano: "2023", patrocinador: "Pari Match", fabricante: "Reebok")
     { dados: { "time" => "Botafogo", "ano" => ano, "patrocinador" => patrocinador, "fabricante" => fabricante,
-               "cor_principal" => "branco", "cores" => ["branco", "preto"], "tipo" => "home", "confianca" => "high", "observacao" => nil },
+               "cor_principal" => "white", "cores" => ["white", "black"], "tipo" => "home", "confianca" => "high", "observacao" => nil },
       bruto: "{}", com_tabela: true, segundos: 1.0, validacao: nil }
   end
 end

@@ -19,8 +19,8 @@ class ClassificadorTest < ActiveSupport::TestCase
     assert_equal "atleticomineiro", pasta
     assert Classificador::CAMISAS.join(pasta).directory?
     assert_equal "Atlético Mineiro", Classificador.clubes[pasta]
-    assert_equal [nil, "Digite o nome do time."], Classificador.criar_clube("  ")
-    assert_match(/já existe/, Classificador.criar_clube("Botafogo").last)
+    assert_equal [nil, "Type the club name."], Classificador.criar_clube("  ")
+    assert_match(/already exists/, Classificador.criar_clube("Botafogo").last)
   end
 
   test "pistas_lista junta patrocinadores e fornecedores dos anos da época" do

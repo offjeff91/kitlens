@@ -2,6 +2,12 @@
 
 Identify a football shirt from a photo: which club, roughly which season, which sponsor and kit maker.
 
+![kitlens: the home screen, a shirt recognised as Botafogo at 90.2% similarity, and a second shirt answered "not recognised" at 82.3%](media/demo.gif)
+
+*Real output on the author's own two photos, each held out of the 88 other reference photos while it was
+identified. The second answer is the system declining to guess: the shirt is also Botafogo, but no reference was
+similar enough.*
+
 kitlens is the identification core extracted from a private project (a collector's catalogue and shop). It is
 **code with measured evidence**, not a product: there is no hosted demo, and the reference photos the numbers
 below were measured on are **not distributed** (they belong to third parties). You bring your own labelled
@@ -112,7 +118,7 @@ attempt is the "not promoted" row.
 
 | Path | What |
 |---|---|
-| `web/` | Small Rails 8 app (no ActiveRecord, plain SQL): the "Testar" screen (upload, club, sheet, save as reference), "Como funciona" (how it works), `POST /api/v1/identificar` |
+| `web/` | Small Rails 8 app (no ActiveRecord, plain SQL): the "Identify" screen (upload, club, sheet, save as reference), "How it works", `POST /api/v1/identificar` |
 | `web/app/services/classificador.rb` | CLIP as embedder through the `informers` gem (ONNX) |
 | `web/app/services/vizinhos.rb`, `projecao.rb`, `banco.rb` | Neighbour search and vote in pgvector, the optional linear projection, schema |
 | `web/app/services/filtro_camisa.rb`, `catalogo.rb` | "Is this a football shirt at all?" zero-shot filter; world club catalogue for suggestions and name search |
@@ -125,7 +131,8 @@ attempt is the "not promoted" row.
 Not included, on purpose: reference photos, the club list and catalogue data, sponsor tables, trained projection
 weights and training lists, and any collector or scraper for third-party sites.
 
-The code was extracted from a Portuguese-language project and keeps its identifiers and comments. Short glossary:
+The code was extracted from a Portuguese-language project and keeps its identifiers, routes, JSON keys and
+comments; everything a person reads on screen is in English. Short glossary:
 `camisa` shirt · `time` / `clube` club · `época` era or season · `vizinhos` neighbours · `ficha` sheet ·
 `patrocinador` sponsor · `fabricante` / `fornecedor` kit maker · `recorte` crop · `limiar` threshold ·
 `referências` labelled reference photos · `não reconhecido` not recognised.
@@ -164,7 +171,7 @@ or any request carrying `X-Api-Token` when `API_TOKEN` is set. Do not expose it 
 1. Put labelled photos under `data/camisas/<club>/[<era>/]` and list the clubs in `data/clubes.json`
    (layout in [`data/README.md`](data/README.md)). Use photos you have the right to use.
 2. Optionally remove backgrounds: `.venv/bin/python tools/recortar.py --pasta data/camisas data/camisas_recortadas`.
-3. Start the app: on boot it indexes what is new (`Vizinhos.sincronizar!`). Photos saved from the "Testar" screen
+3. Start the app: on boot it indexes what is new (`Vizinhos.sincronizar!`). Photos saved from the "Identify" screen
    become references immediately.
 4. Optional club catalogue for suggestions and name search: load any list of clubs with
    `Catalogo.importar!([{ qid:, nome:, pais:, aliases:, relevancia: }])` and then `Catalogo.vetorizar!`. The

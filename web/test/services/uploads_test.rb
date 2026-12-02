@@ -2,7 +2,7 @@ require "test_helper"
 
 # Upload de fotos para teste: normalização para JPEG RGB, recorte da camisa ao lado, ids seguros.
 class UploadsTest < ActiveSupport::TestCase
-  SEM_RECORTE = [nil, { "erro" => "servidor de recorte fora do ar" }].freeze
+  SEM_RECORTE = [nil, { "erro" => "background removal server is not running" }].freeze
 
   test "gravar converte PNG com alpha para JPEG RGB (o informers não aceita RGBA)" do
     id = Recorte.stub(:aplicar, SEM_RECORTE) { Uploads.gravar(Sandbox.png_rgba, "png") }
@@ -27,7 +27,7 @@ class UploadsTest < ActiveSupport::TestCase
     id = Recorte.stub(:aplicar, SEM_RECORTE) { Uploads.gravar(Sandbox.jpeg, "jpg") }
     assert_nil Uploads.recortada(id)
     assert_equal Uploads.caminho(id), Uploads.para_classificar(id)
-    assert_equal "servidor de recorte fora do ar", Uploads.info_recorte(id)["erro"]
+    assert_equal "background removal server is not running", Uploads.info_recorte(id)["erro"]
 
     nao_achou = [Sandbox.jpeg, { "recortou" => false, "motivo" => "máscara pequena demais" }]
     id2 = Recorte.stub(:aplicar, nao_achou) { Uploads.gravar(Sandbox.jpeg, "jpg") }
@@ -36,7 +36,7 @@ class UploadsTest < ActiveSupport::TestCase
 
   test "gravar rejeita o que não é imagem com uma mensagem amigável" do
     erro = assert_raises(Uploads::Erro) { Uploads.gravar("isso não é uma imagem", "jpg") }
-    assert_match(/Não consegui ler essa imagem/, erro.message)
+    assert_match(/Could not read this image/, erro.message)
   end
 
   test "caminho só aceita ids gerados pelo app (nada de ../)" do
