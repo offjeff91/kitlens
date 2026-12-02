@@ -205,8 +205,12 @@ Status when this repository was extracted (2026-12-02):
   - Sheet, 3 photos: OCR read the sponsor of the Botafogo shirt and the local VLM (about 20 s) filled in the kit maker.
     On a Flamengo shirt with no sponsor, the VLM answered "Betano" with high confidence, and the semantic cache then
     reused that wrong sheet for a similar photo. Check the sheet before saving it.
-- Not exercised in this repository: CLIP B/16 with a trained projection (the configuration behind the published
-  numbers) and the `pgvector/pgvector:pg16` image from the instructions above.
+- The `pgvector/pgvector:pg16` image from the instructions above, as pulled on 2026-12-02 (PostgreSQL 16.16, pgvector
+  0.8.7), with the app's default URL on macOS arm64 and Ruby 3.3.12: 95 of 95 Ruby tests pass, and the four HTTP
+  checks above give the same answers. With only 7 references and no background removal, 2 of 2 real photos had the
+  right club first but stayed below the 0.88 threshold (0.844 and 0.878), so the answer was "not recognised".
+- Not exercised in this repository: CLIP B/16 with a trained projection, the configuration behind the published
+  numbers.
 
 ## How this was built
 
