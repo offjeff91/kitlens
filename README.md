@@ -192,8 +192,20 @@ Status when this repository was extracted (2026-12-02):
   containers. pgvector older than 0.8 fails the tests that search, because `hnsw.iterative_scan` does not exist there.
 - Python: 6 of 6 tests pass.
 - The app was started in development with an empty database and no photos: `/`, `/aprender` and `/up` answer 200, and
-  `POST /api/v1/identificar` without a photo answers 400. Identifying a real photo, the background removal and OCR
-  servers and the Ollama sheet were not exercised in this repository.
+  `POST /api/v1/identificar` without a photo answers 400.
+- Smoke test with real photos on macOS arm64 (Ruby 3.3.12, pgvector 0.8.1, the default CLIP B/32 without projection,
+  background removal on). The owner's photos of 4 clubs, not distributed: 72 as references, 18 held out as queries.
+  This is a small, easy sample (few clubs, similar photos, the 10 Botafogo queries already cropped) and is **not
+  comparable** with the numbers above.
+  - Club top-1: 18 of 18. Above the 0.88 threshold: 11 of 18, all of them right.
+  - Club removed from the references (Santos, Flamengo and Atlético Mineiro, one at a time): 7 of 8 queries answered
+    "not recognised"; one Santos photo was wrongly recognised as Botafogo (similarity 0.909).
+  - Era was unreliable: a shirt filed under 2024 got 1997 and 1996.
+  - Sheet, 3 photos: OCR read the sponsor of the Botafogo shirt and the local VLM (about 20 s) filled in the kit maker.
+    On a Flamengo shirt with no sponsor, the VLM answered "Betano" with high confidence, and the semantic cache then
+    reused that wrong sheet for a similar photo. Check the sheet before saving it.
+- Not exercised in this repository: CLIP B/16 with a trained projection (the configuration behind the published
+  numbers) and the `pgvector/pgvector:pg16` image from the instructions above.
 
 ## How this was built
 
