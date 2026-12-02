@@ -194,7 +194,8 @@ Status when this repository was extracted (2026-12-02):
 - The app was started in development with an empty database and no photos: `/`, `/aprender` and `/up` answer 200, and
   `POST /api/v1/identificar` without a photo answers 400.
 - Smoke test with real photos on macOS arm64 (Ruby 3.3.12, pgvector 0.8.1, the default CLIP B/32 without projection,
-  background removal on). The owner's photos of 4 clubs, not distributed: 72 as references, 18 held out as queries.
+  background removal on). Photos of 4 clubs from the private project's early collection, which includes shop product
+  shots and is not distributed: 72 as references, 18 held out as queries.
   This is a small, easy sample (few clubs, similar photos, the 10 Botafogo queries already cropped) and is **not
   comparable** with the numbers above.
   - Club top-1: 18 of 18. Above the 0.88 threshold: 11 of 18, all of them right.
