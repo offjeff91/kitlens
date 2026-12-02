@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <title><%= content_for(:title) ? "#{content_for(:title)} · kitlens" : "kitlens" %></title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <%= csrf_meta_tags %>
+    <%= stylesheet_link_tag :app %>
+  </head>
+  <body>
+    <header class="topo">
+      <div class="wrap topo-in">
+        <a class="marca" href="<%= root_path %>">👕 <b>kitlens</b> <span>identificação de camisas por foto</span></a>
+        <nav>
+          <%= link_to "Testar uma foto", root_path, class: ("ativo" if current_page?(root_path)) %>
+          <%= link_to "Como funciona", aprender_path, class: ("ativo" if current_page?(aprender_path)) %>
+        </nav>
+      </div>
+    </header>
+    <main class="wrap">
+      <% if notice %><div class="aviso ok"><%= notice %></div><% end %>
+      <% if alert %><div class="aviso erro"><%= alert %></div><% end %>
+      <%= yield %>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,18 @@
+source "https://rubygems.org"
+
+gem "rails", "~> 8.1.4"
+gem "propshaft"
+gem "puma", ">= 5.0"
+gem "tzinfo-data", platforms: %i[ windows jruby ]
+
+gem "informers"                    # CLIP (ONNX) as the image/text embedder
+gem "ruby-vips", require: "vips"   # image decoding, resizing, thumbnails
+gem "pg"                           # PostgreSQL + pgvector through plain SQL (app/services/banco.rb)
+
+group :development, :test do
+  gem "debug", platforms: %i[ mri windows ], require: "debug/prelude"
+end
+
+group :test do
+  gem "minitest-mock" # stub/mock left minitest 6 and became their own gem
+end

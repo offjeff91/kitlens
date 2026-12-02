@@ -1,0 +1,30 @@
+# Your data never goes into git: photos, club list, sponsor tables (see data/README.md)
+/data/*
+!/data/README.md
+
+# Trained weights and exported vectors
+*.f32
+*.npz
+*.pt
+*.onnx
+*.safetensors
+*.txt.gz
+clip-camisas/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Rails
+/web/tmp/
+/web/log/
+/web/vendor/bundle/
+/web/.bundle/
+/web/coverage/
+/web/config/*.env
+.env
+.env.*
+!*.env.example
+
+.DS_Store

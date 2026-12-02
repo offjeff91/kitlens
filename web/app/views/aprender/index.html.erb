@@ -1,0 +1,64 @@
+<h1>Como funciona</h1>
+<p class="sub">Como o app descobre de que time é uma camisa, sem uma lista fixa de times. Os números abaixo são os de agora.</p>
+
+<div class="card">
+  <h3>O problema</h3>
+  Identificar camisas de futebol de <b>qualquer</b> time, inclusive um que o app nunca viu. Um classificador com uma frase por time não serve: o custo cresce com o número de times e, diante de um time desconhecido, ele escolhe o “menos improvável” dos que conhece. Aqui o CLIP só <b>mede parecença</b> e quem decide é uma busca nas fotos que você já rotulou.
+</div>
+
+<h2>1. O CLIP vira um “medidor de parecença”</h2>
+<div class="card">
+  <div class="torres">
+    <div class="torre">🖼️ <b>Foto</b><br>→ 512 números<div class="vec">[0.12, −0.40, 0.07, …]</div></div>
+    <div style="font-size:22px">≈</div>
+    <div class="torre t">📝 <b>Nome do time</b><br>→ 512 números<div class="vec">[0.10, −0.38, 0.11, …]</div></div>
+  </div>
+  <p>O CLIP original (sem treino nosso) escreve fotos e frases no mesmo “espaço”: coisas parecidas ficam com listas de números parecidas (a similaridade é o cosseno do ângulo entre as listas). Usamos o CLIP só para gerar esses números, nunca para escolher entre frases.</p>
+</div>
+
+<h2>2. O que acontece com cada foto</h2>
+<div class="card">
+  <div class="passo"><div class="num">1</div><div>
+    <b>Recorte.</b> O U²-Net tira o fundo e deixa só a camisa.</div></div>
+  <div class="passo"><div class="num">2</div><div>
+    <b>Vetor da foto.</b> Uma passada pela torre de imagem do CLIP: 512 números.</div></div>
+  <div class="passo"><div class="num">3</div><div>
+    <b>Vizinhos.</b> O Postgres (pgvector, índice HNSW) acha as 10 fotos rotuladas mais parecidas<%= " entre as #{@referencias} da sua coleção" if @referencias %>, em cerca de 1 ms. Cada uma vota no time dela.</div></div>
+  <div class="passo"><div class="num">4</div><div>
+    <b>Reconheceu ou não?</b> Se a foto mais parecida tiver semelhança de pelo menos <b><%= (Vizinhos.limiar * 100).round %>%</b>, o time é o dos vizinhos. Senão, o app diz <b>“não reconheci”</b> e não escolhe nenhum time da coleção.</div></div>
+  <div class="passo"><div class="num">5</div><div>
+    <b>Palpites do catálogo.</b> O mesmo vetor da foto é comparado com o vetor de texto de cada nome de clube e seleção<%= " (#{@catalogo} no catálogo)" if @catalogo %>. Esses vetores foram calculados uma única vez, na importação (Wikidata), e ficam no banco. Serve só de sugestão, e você também pode procurar pelo nome.</div></div>
+  <div class="passo"><div class="num">6</div><div>
+    <b>Ficha.</b> OCR lê patrocinador e fabricante, a tabela de patrocínios do time fecha o ano e, se faltar algo, uma VLM local (Qwen via Ollama) completa. Sem time escolhido, o clube que a VLM “leu” fica só como pista, nunca vira o time da ficha.</div></div>
+  <div class="passo"><div class="num">7</div><div>
+    <b>Salvar.</b> A foto vai para a coleção com a ficha corrigida e entra nas referências na hora. Time novo não precisa de treino nenhum.</div></div>
+</div>
+
+<h2>3. Teste o limiar</h2>
+<div class="card">
+  <p>A similaridade da foto mais parecida decide se o time é reconhecido. Mexa e veja o que o app faria (o limiar real é <b><%= (Vizinhos.limiar * 100).round %>%</b>):</p>
+  <div class="slider"><span><b>Mais parecida</b></span><input type="range" id="sim" min="0.5" max="1" step="0.01" value="0.75"><span id="sim-v">75%</span></div>
+  <div id="veredito" class="card" style="margin-top:8px"></div>
+  <p class="suave">Medido nas 92 fotos de 4 times (leave-one-out), o vizinho do mesmo time tem mediana de 90% e o melhor de outro time, 84%. As faixas se sobrepõem, por isso o limiar não é perfeito: é preferível pedir para você confirmar a aceitar um time errado.</p>
+</div>
+
+<h2>4. Limites conhecidos</h2>
+<div class="grid2">
+  <div class="card"><h3>Poucas referências</h3>Com <%= @clubes %> times e poucas fotos de cada, o limiar é pouco confiável. Quanto mais fotos rotuladas de mais times, melhor ele fica, sem treinar nada.</div>
+  <div class="card"><h3>Palpites do catálogo são fracos</h3>O CLIP original reconhece mal o nome de um clube só pela camisa. Os palpites ajudam, mas a busca por nome é o caminho mais certo.</div>
+  <div class="card"><h3>Vários uniformes</h3>Titular, reserva e terceira camisa parecem times diferentes. Fotos de cada uma ajudam o vizinho certo a aparecer.</div>
+  <div class="card"><h3>Época</h3>O ano vem da ficha (OCR + tabela + VLM). A época pelos vizinhos é experimental.</div>
+</div>
+
+<script>
+  const LIMIAR = <%= Vizinhos.limiar %>;
+  const sim = document.getElementById("sim"), v = document.getElementById("veredito");
+  function mostrar() {
+    const x = +sim.value;
+    document.getElementById("sim-v").textContent = Math.round(x * 100) + "%";
+    v.innerHTML = x >= LIMIAR
+      ? "✅ <b>Reconhecido.</b> O time é o dos vizinhos mais próximos, e a ficha já usa a tabela de patrocínios dele."
+      : "⚠️ <b>Não reconheci este time.</b> Nenhum time é escolhido: o app mostra palpites do catálogo e a busca por nome.";
+  }
+  sim.addEventListener("input", mostrar); mostrar();
+</script>
