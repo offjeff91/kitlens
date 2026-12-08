@@ -187,6 +187,7 @@ or any request carrying `X-Api-Token` when `API_TOKEN` is set. Do not expose it 
 ```bash
 cd web && bin/rails test                                          # Ruby suite
 cd experiments/projection && python -m unittest test_comum -v    # evaluation rule (needs numpy and torch)
+cd experiments/projection && python -m unittest test_aplicar -v  # applying the saved projection (numpy only, no torch)
 ```
 
 The Ruby suite never touches the network, Ollama, CLIP or your data: disk goes to a temporary directory and the
